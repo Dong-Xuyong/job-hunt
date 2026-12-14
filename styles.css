@@ -172,6 +172,17 @@ main.dx-main {
   line-height: 1;
 }
 
+.cta-ghost {
+  color: var(--dx-text, var(--dx-fg));
+  background: var(--dx-card-solid, var(--dx-card));
+  border: 1px solid var(--dx-border);
+}
+
+.cta-ghost:hover {
+  color: var(--dx-text, var(--dx-fg));
+  filter: none;
+}
+
 .status-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

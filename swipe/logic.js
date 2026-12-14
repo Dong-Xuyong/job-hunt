@@ -1,0 +1,467 @@
+/**
+ * Swipe Jobs — pure deck, filter, and sync rules.
+ * No DOM. Used by swipe/app.js and tests/swipe.test.js.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) {
+    module.exports = factory();
+  } else {
+    root.SwipeJobs = factory();
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  var UNRECORDED = "__unrecorded__";
+  var STATUSES = ["applied", "interview", "offer", "rejected"];
+  var GOAL_DEFAULT = 15;
+
+  function isRecord(value) {
+    return !!value && typeof value === "object" && !Array.isArray(value);
+  }
+
+  function emptyState() {
+    return {
+      app: "jobs-swipe",
+      schemaVersion: 1,
+      updatedAt: null,
+      saved: [],
+      applied: [],
+      skipped: [],
+      days: {},
+      reviewMore: {},
+    };
+  }
+
+  function lisbonParts(date) {
+    var fmt = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Europe/Lisbon",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    });
+    var parts = fmt.formatToParts(date);
+    var out = {};
+    parts.forEach(function (part) {
+      if (part.type !== "literal") out[part.type] = part.value;
+    });
+    if (out.hour === "24") out.hour = "00";
+    return out;
+  }
+
+  function lisbonDay(date) {
+    var parts = lisbonParts(date || new Date());
+    return parts.year + "-" + parts.month + "-" + parts.day;
+  }
+
+  function lisbonOffset(date) {
+    var name = "";
+    var fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Europe/Lisbon",
+      timeZoneName: "shortOffset",
+      hour: "2-digit",
+      hourCycle: "h23",
+    });
+    fmt.formatToParts(date || new Date()).forEach(function (part) {
+      if (part.type === "timeZoneName") name = part.value;
+    });
+    var match = /([+-])(\d{1,2})(?::?(\d{2}))?/.exec(name);
+    if (!match) return "+00:00";
+    var hours = match[2].length === 1 ? "0" + match[2] : match[2];
+    return match[1] + hours + ":" + (match[3] || "00");
+  }
+
+  function lisbonStamp(date) {
+    var parts = lisbonParts(date || new Date());
+    return (
+      parts.year +
+      "-" +
+      parts.month +
+      "-" +
+      parts.day +
+      "T" +
+      parts.hour +
+      ":" +
+      parts.minute +
+      ":" +
+      parts.second +
+      lisbonOffset(date || new Date())
+    );
+  }
+
+  function parseDay(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) return null;
+    return Date.UTC(+value.slice(0, 4), +value.slice(5, 7) - 1, +value.slice(8, 10));
+  }
+
+  function daysBetween(fromDay, toDay) {
+    var from = parseDay(fromDay);
+    var to = parseDay(toDay);
+    if (from == null || to == null) return null;
+    return Math.round((to - from) / 86400000);
+  }
+
+  function ageLabel(seenAt, today) {
+    var days = daysBetween(seenAt, today);
+    if (days == null) return "";
+    if (days <= 0) return "today";
+    if (days === 1) return "1d ago";
+    if (days < 14) return days + "d ago";
+    if (days < 60) {
+      var weeks = Math.round(days / 7);
+      return weeks === 1 ? "1w ago" : weeks + "w ago";
+    }
+    var months = Math.round(days / 30);
+    return months === 1 ? "1mo ago" : months + "mo ago";
+  }
+
+  function clone(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  function byId(list) {
+    var out = {};
+    (Array.isArray(list) ? list : []).forEach(function (item) {
+      if (isRecord(item) && item.id != null) out[String(item.id)] = item;
+    });
+    return out;
+  }
+
+  function sameJson(a, b) {
+    return JSON.stringify(a) === JSON.stringify(b);
+  }
+
+  function hasIds(arr) {
+    return (
+      Array.isArray(arr) &&
+      arr.every(function (item) {
+        return isRecord(item) && item.id != null;
+      })
+    );
+  }
+
+  // Same merge the other apps use in dong-ui/gh-sync.js.
+  function merge3(base, local, remote) {
+    if (local === undefined) return remote;
+    if (remote === undefined) return local;
+    if (
+      Array.isArray(local) &&
+      Array.isArray(remote) &&
+      hasIds(local) &&
+      hasIds(remote) &&
+      (local.length || remote.length)
+    ) {
+      var baseIndex = byId(hasIds(base) ? base : []);
+      var localIndex = byId(local);
+      var out = [];
+      var seen = {};
+      remote.forEach(function (item) {
+        var key = String(item.id);
+        seen[key] = true;
+        if (key in localIndex) {
+          var localItem = localIndex[key];
+          var localNotOlder =
+            localItem.updatedAt != null &&
+            item.updatedAt != null &&
+            String(localItem.updatedAt) >= String(item.updatedAt);
+          out.push(localNotOlder ? localItem : merge3(baseIndex[key], localItem, item));
+        } else if (!(key in baseIndex)) {
+          out.push(item);
+        }
+      });
+      local.forEach(function (localItem) {
+        var key = String(localItem.id);
+        if (seen[key]) return;
+        if (key in baseIndex && sameJson(baseIndex[key], localItem)) return;
+        out.push(localItem);
+      });
+      return out;
+    }
+    if (isRecord(local) && isRecord(remote)) {
+      var baseObject = isRecord(base) ? base : {};
+      var merged = {};
+      Object.keys(remote).forEach(function (key) {
+        if (key in local) merged[key] = merge3(baseObject[key], local[key], remote[key]);
+        else if (!(key in baseObject)) merged[key] = remote[key];
+      });
+      Object.keys(local).forEach(function (key) {
+        if (key in remote) return;
+        if (key in baseObject && sameJson(baseObject[key], local[key])) return;
+        merged[key] = local[key];
+      });
+      return merged;
+    }
+    return local;
+  }
+
+  function normalizeState(value) {
+    var state = emptyState();
+    if (!isRecord(value)) return state;
+    ["saved", "applied", "skipped"].forEach(function (key) {
+      state[key] = Array.isArray(value[key]) ? value[key].filter(isRecord) : [];
+    });
+    state.days = isRecord(value.days) ? value.days : {};
+    state.reviewMore = isRecord(value.reviewMore) ? value.reviewMore : {};
+    state.updatedAt = typeof value.updatedAt === "string" ? value.updatedAt : null;
+    state.app = "jobs-swipe";
+    state.schemaVersion = 1;
+    return state;
+  }
+
+  function mergeState(base, local, remote) {
+    return normalizeState(merge3(base, normalizeState(local), normalizeState(remote)));
+  }
+
+  function indexJobs(jobs) {
+    var out = {};
+    (jobs || []).forEach(function (job) {
+      if (isRecord(job) && job.id != null) out[String(job.id)] = job;
+    });
+    return out;
+  }
+
+  function unrecorded(value) {
+    return value == null || value === "";
+  }
+
+  function facetValue(job, facet) {
+    if (facet === "stack") return null;
+    if (facet === "size") return unrecorded(job.size) ? UNRECORDED : String(job.size);
+    if (facet === "growth") return unrecorded(job.growth) ? UNRECORDED : String(job.growth);
+    return null;
+  }
+
+  function matchesFilters(job, filters) {
+    filters = filters || {};
+    var stack = filters.stack || "any";
+    var size = filters.size || "any";
+    var growth = filters.growth || "any";
+    var chips = Array.isArray(job.stack) ? job.stack : [];
+    if (stack !== "any") {
+      if (stack === UNRECORDED) {
+        if (chips.length) return false;
+      } else if (chips.indexOf(stack) === -1) {
+        return false;
+      }
+    }
+    if (size !== "any" && facetValue(job, "size") !== size) return false;
+    if (growth !== "any" && facetValue(job, "growth") !== growth) return false;
+    return true;
+  }
+
+  function facetOptions(jobs, facet) {
+    var seen = {};
+    var options = [{ id: "any", label: "Any" }];
+    var unrecordedSeen = false;
+    (jobs || []).forEach(function (job) {
+      if (facet === "stack") {
+        var chips = Array.isArray(job.stack) ? job.stack : [];
+        if (!chips.length) unrecordedSeen = true;
+        chips.forEach(function (chip) {
+          if (!chip || seen[chip]) return;
+          seen[chip] = true;
+          options.push({ id: chip, label: chip });
+        });
+        return;
+      }
+      var value = facetValue(job, facet);
+      if (value === UNRECORDED) unrecordedSeen = true;
+      else if (value && !seen[value]) {
+        seen[value] = true;
+        options.push({ id: value, label: value });
+      }
+    });
+    options.sort(function (a, b) {
+      if (a.id === "any") return -1;
+      if (b.id === "any") return 1;
+      return a.label.localeCompare(b.label);
+    });
+    if (unrecordedSeen) options.push({ id: UNRECORDED, label: "Not recorded" });
+    return options;
+  }
+
+  function decidedMap(state) {
+    var map = {};
+    ["skipped", "saved", "applied"].forEach(function (key) {
+      (state[key] || []).forEach(function (item) {
+        if (item && item.id != null) map[String(item.id)] = key;
+      });
+    });
+    return map;
+  }
+
+  function deckJobs(jobs, state, filters) {
+    var decided = decidedMap(normalizeState(state));
+    return (jobs || []).filter(function (job) {
+      if (!isRecord(job) || job.id == null) return false;
+      if (decided[String(job.id)]) return false;
+      return matchesFilters(job, filters);
+    });
+  }
+
+  function jobsByIds(jobs, records) {
+    var index = indexJobs(jobs);
+    var out = [];
+    (records || []).forEach(function (record) {
+      var job = index[String(record.id)];
+      if (job) out.push({ job: job, record: record });
+    });
+    return out;
+  }
+
+  function withoutId(list, id) {
+    return (list || []).filter(function (item) {
+      return String(item.id) !== String(id);
+    });
+  }
+
+  function touchDay(state, today, id) {
+    var days = state.days && typeof state.days === "object" ? state.days : {};
+    var list = Array.isArray(days[today]) ? days[today].slice() : [];
+    if (list.indexOf(id) === -1) list.push(id);
+    days[today] = list;
+    state.days = days;
+  }
+
+  function decide(state, jobId, action, today, now) {
+    var next = normalizeState(clone(state));
+    var id = String(jobId);
+    var stamp = lisbonStamp(now || new Date());
+    next.saved = withoutId(next.saved, id);
+    next.applied = withoutId(next.applied, id);
+    next.skipped = withoutId(next.skipped, id);
+    if (action === "save") {
+      next.saved.push({ id: id, savedAt: stamp, updatedAt: stamp });
+    } else if (action === "applied") {
+      next.applied.push({
+        id: id,
+        appliedOn: today,
+        status: "applied",
+        updatedAt: stamp,
+      });
+    } else {
+      next.skipped.push({ id: id, skippedAt: stamp, updatedAt: stamp });
+    }
+    touchDay(next, today, id);
+    next.updatedAt = stamp;
+    return next;
+  }
+
+  function setAppliedStatus(state, jobId, status, now) {
+    if (STATUSES.indexOf(status) === -1) return normalizeState(state);
+    var next = normalizeState(clone(state));
+    var stamp = lisbonStamp(now || new Date());
+    var found = false;
+    next.applied = next.applied.map(function (item) {
+      if (String(item.id) !== String(jobId)) return item;
+      found = true;
+      var copy = clone(item);
+      copy.status = status;
+      copy.updatedAt = stamp;
+      return copy;
+    });
+    if (!found) return next;
+    next.updatedAt = stamp;
+    return next;
+  }
+
+  function todayCount(state, today) {
+    var list = state && state.days && Array.isArray(state.days[today]) ? state.days[today] : [];
+    return list.length;
+  }
+
+  function goalOf(feed) {
+    var goal = feed && feed.dailyGoal;
+    return typeof goal === "number" && goal > 0 ? goal : GOAL_DEFAULT;
+  }
+
+  function shouldGate(state, today, goal) {
+    if (state && state.reviewMore && state.reviewMore[today]) return false;
+    return todayCount(state, today) >= goal;
+  }
+
+  function dismissGate(state, today, now) {
+    var next = normalizeState(clone(state));
+    next.reviewMore[today] = true;
+    next.updatedAt = lisbonStamp(now || new Date());
+    return next;
+  }
+
+  function safeHttpUrl(url) {
+    try {
+      var parsed = new URL(String(url));
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") return parsed.href;
+    } catch (err) {
+      return null;
+    }
+    return null;
+  }
+
+  function salaryText(job) {
+    var salary = job && job.salary;
+    if (salary == null || salary === "") return null;
+    if (typeof salary === "string") return salary;
+    if (isRecord(salary) && typeof salary.label === "string" && salary.label.trim()) {
+      return salary.label.trim();
+    }
+    return null;
+  }
+
+  function validateFeed(data) {
+    var errors = [];
+    if (!isRecord(data)) return ["feed is not an object"];
+    if (data.app !== "jobs-swipe") errors.push("app");
+    if (data.schemaVersion !== 1) errors.push("schemaVersion");
+    if (!Array.isArray(data.jobs)) return errors.concat(["jobs"]);
+    var seen = {};
+    data.jobs.forEach(function (job, index) {
+      var where = "jobs[" + index + "]";
+      if (!isRecord(job)) {
+        errors.push(where + " not an object");
+        return;
+      }
+      if (!job.id || seen[job.id]) errors.push(where + " id");
+      if (job.id) seen[job.id] = true;
+      if (!job.title || !job.company) errors.push(where + " title/company");
+      if (job.url && !safeHttpUrl(job.url)) errors.push(where + " url");
+      if (job.fitScore != null && (typeof job.fitScore !== "number" || job.fitScore < 0 || job.fitScore > 100)) {
+        errors.push(where + " fitScore");
+      }
+      if (job.stack != null && !Array.isArray(job.stack)) errors.push(where + " stack");
+      if (job.seenAt && !/^\d{4}-\d{2}-\d{2}$/.test(job.seenAt)) errors.push(where + " seenAt");
+    });
+    return errors;
+  }
+
+  return {
+    UNRECORDED: UNRECORDED,
+    STATUSES: STATUSES,
+    GOAL_DEFAULT: GOAL_DEFAULT,
+    emptyState: emptyState,
+    lisbonDay: lisbonDay,
+    lisbonStamp: lisbonStamp,
+    lisbonOffset: lisbonOffset,
+    daysBetween: daysBetween,
+    ageLabel: ageLabel,
+    merge3: merge3,
+    normalizeState: normalizeState,
+    mergeState: mergeState,
+    matchesFilters: matchesFilters,
+    facetOptions: facetOptions,
+    deckJobs: deckJobs,
+    jobsByIds: jobsByIds,
+    decide: decide,
+    setAppliedStatus: setAppliedStatus,
+    todayCount: todayCount,
+    goalOf: goalOf,
+    shouldGate: shouldGate,
+    dismissGate: dismissGate,
+    safeHttpUrl: safeHttpUrl,
+    salaryText: salaryText,
+    validateFeed: validateFeed,
+    clone: clone,
+  };
+});
