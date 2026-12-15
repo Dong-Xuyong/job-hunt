@@ -317,13 +317,17 @@ assert.ok(swipeCss.indexOf("details-dock") !== -1);
 assert.ok(swipeCss.indexOf("min(412px, 100%)") !== -1);
 assert.ok(swipeCss.indexOf("detail-missing") !== -1);
 assert.ok(swipeCss.indexOf("details-apply-btn") !== -1);
+assert.ok(swipeCss.indexOf("fact-row") !== -1);
+assert.ok(swipeCss.indexOf("detail-card") !== -1);
+assert.ok(swipeCss.indexOf(".fact-chip.is-go") !== -1);
+assert.ok(swipeCss.indexOf(".fact-chip.is-none") !== -1);
 assert.strictEqual(swipeCss.indexOf("fit-note-full"), -1);
 assert.ok(swipeHtml.indexOf("details-panel") !== -1);
 assert.ok(swipeHtml.indexOf('class="details-scroll"') !== -1);
 assert.ok(swipeHtml.indexOf('id="details-apply"') !== -1);
-assert.ok(swipeHtml.indexOf("styles.css?v=4") !== -1);
-assert.ok(swipeHtml.indexOf("logic.js?v=4") !== -1);
-assert.ok(swipeHtml.indexOf("app.js?v=4") !== -1);
+assert.ok(swipeHtml.indexOf("styles.css?v=5") !== -1);
+assert.ok(swipeHtml.indexOf("logic.js?v=5") !== -1);
+assert.ok(swipeHtml.indexOf("app.js?v=5") !== -1);
 assert.ok(swipeHtml.indexOf('id="details-apply"') > swipeHtml.indexOf('id="details-body"'));
 
 function between(html, start, end) {
@@ -366,41 +370,50 @@ assert.ok(fullSheet.indexOf("stealth gap") === -1);
 assert.ok(fullSheet.indexOf("Should not win") === -1);
 assert.ok(fullSheet.indexOf("Screen") === -1);
 assert.strictEqual(fullSheet.split("not listed").length - 1, 0);
-assert.ok(between(fullHtml, 'id="details-title"', "💰 Salary").indexOf("🎯 82") !== -1);
-assert.ok(between(fullHtml, 'id="details-title"', "💰 Salary").indexOf("Example Labs") !== -1);
-assert.ok(between(fullHtml, 'id="details-title"', "💰 Salary").indexOf("Lisbon / Porto") !== -1);
-assert.ok(between(fullHtml, 'id="details-title"', "💰 Salary").indexOf("1 Dec 2026") !== -1);
-assert.ok(between(fullHtml, "💰 Salary", "🏠 Work mode").indexOf("€70–90k") !== -1);
-assert.ok(between(fullHtml, "🏠 Work mode", "🎓 Seniority").indexOf("Hybrid") !== -1);
-assert.ok(between(fullHtml, "🎓 Seniority", "📝 Summary").indexOf("Senior") !== -1);
+assert.ok(between(fullHtml, 'id="details-title"', 'data-fact="Salary"').indexOf("🎯 82%") !== -1);
+assert.ok(between(fullHtml, 'id="details-title"', 'data-fact="Salary"').indexOf("Example Labs") !== -1);
+assert.ok(between(fullHtml, 'id="details-title"', 'data-fact="Salary"').indexOf("Lisbon / Porto") !== -1);
+assert.ok(between(fullHtml, 'id="details-title"', 'data-fact="Salary"').indexOf("1 Dec 2026") !== -1);
+assert.ok(between(fullHtml, 'data-fact="Salary"', 'data-fact="Work mode"').indexOf("€70–90k") !== -1);
+assert.ok(between(fullHtml, 'data-fact="Work mode"', 'data-fact="Seniority"').indexOf("Hybrid") !== -1);
+assert.ok(between(fullHtml, 'data-fact="Seniority"', 'data-fact="Deadline"').indexOf("Senior") !== -1);
+assert.ok(between(fullHtml, 'data-fact="Deadline"', 'data-fact="Pack status"').indexOf("31 Dec 2026") !== -1);
+assert.ok(fullHtml.indexOf('class="fact-chip is-ready" data-fact="Pack status"') !== -1);
+assert.ok(between(fullHtml, 'data-fact="Pack status"', "</ul>").indexOf("ready") !== -1);
+assert.ok(fullHtml.indexOf('class="fact-row"') !== -1);
+assert.ok(fullHtml.indexOf('class="detail-card is-why"') !== -1);
+assert.ok(fullHtml.indexOf('class="detail-card is-gaps"') !== -1);
 assert.ok(between(fullHtml, "📝 Summary", "📌 Responsibilities").indexOf("Builds retrieval systems") !== -1);
 assert.ok(between(fullHtml, "📝 Summary", "📌 Responsibilities").indexOf(secret) === -1);
-assert.ok(between(fullHtml, "📌 Responsibilities", "🧰 Skills").indexOf("Own the RAG service") !== -1);
-assert.ok(between(fullHtml, "📌 Responsibilities", "🧰 Skills").indexOf("Write evals") !== -1);
+var duties = between(fullHtml, "📌 Responsibilities", "🧰 Skills");
+assert.ok(duties.indexOf('class="detail-bullets"') !== -1);
+assert.ok(duties.indexOf("Own the RAG service") !== -1);
+assert.ok(duties.indexOf("Write evals") !== -1);
 var skills = between(fullHtml, "🧰 Skills", "✅ Why it fits");
+assert.ok(skills.indexOf('<ul class="stack">') !== -1);
 assert.ok(skills.indexOf("RAG") !== -1);
 assert.ok(skills.indexOf('class="is-profile"') !== -1);
 assert.ok(skills.indexOf("LangChain") !== -1);
-assert.ok(between(fullHtml, "✅ Why it fits", "⚠️ Gaps").indexOf("RAG matches the profile") !== -1);
-assert.ok(between(fullHtml, "⚠️ Gaps", "⏳ Deadline").indexOf("No LangGraph in production") !== -1);
-assert.ok(between(fullHtml, "⏳ Deadline", "📦 Pack status").indexOf("31 Dec 2026") !== -1);
-assert.ok(between(fullHtml, "📦 Pack status", "").indexOf("ready") !== -1);
+var why = between(fullHtml, "✅ Why it fits", "⚠️ Gaps");
+assert.ok(why.indexOf("RAG matches the profile") !== -1);
+assert.ok(why.indexOf("<li>") !== -1);
+assert.ok(between(fullHtml, "⚠️ Gaps", "").indexOf("No LangGraph in production") !== -1);
 assert.ok(fullApply.indexOf("Apply / open posting") !== -1);
 assert.ok(fullApply.indexOf('target="_blank"') !== -1);
 assert.ok(fullApply.indexOf('rel="noopener noreferrer"') !== -1);
 assert.ok(fullApply.indexOf("https://example.com/jobs/ai?role=1&amp;ref=2") !== -1);
 assert.ok(fullApply.indexOf("javascript:") === -1);
 var orderLabels = [
-  "💰 Salary",
-  "🏠 Work mode",
-  "🎓 Seniority",
+  'data-fact="Salary"',
+  'data-fact="Work mode"',
+  'data-fact="Seniority"',
+  'data-fact="Deadline"',
+  'data-fact="Pack status"',
   "📝 Summary",
   "📌 Responsibilities",
   "🧰 Skills",
   "✅ Why it fits",
   "⚠️ Gaps",
-  "⏳ Deadline",
-  "📦 Pack status",
 ];
 var orderAt = -1;
 orderLabels.forEach(function (label) {
@@ -416,14 +429,15 @@ assert.ok(fullSheet.indexOf("Apply / open posting") > orderAt);
   ["remote", "Remote"],
   ["ONSITE", "Onsite"],
   ["Onsite", "Onsite"],
+  ["On-site", "Onsite"],
 ].forEach(function (pair) {
-  var part = between(SJ.detailsHtml({ title: "Role", mode: pair[0] }), "🏠 Work mode", "🎓 Seniority");
-  assert.ok(part.indexOf(">" + pair[1] + "<") !== -1, pair[0]);
+  var part = between(SJ.detailsHtml({ title: "Role", mode: pair[0] }), 'data-fact="Work mode"', 'data-fact="Seniority"');
+  assert.ok(part.indexOf(pair[1]) !== -1, pair[0]);
   assert.ok(part.indexOf("not listed") === -1, pair[0]);
 });
 
 function salaryPart(salary) {
-  return between(SJ.detailsHtml({ title: "Role", salary: salary }), "💰 Salary", "🏠 Work mode");
+  return between(SJ.detailsHtml({ title: "Role", salary: salary }), 'data-fact="Salary"', 'data-fact="Work mode"');
 }
 assert.ok(salaryPart("€80k").indexOf("€80k") !== -1);
 assert.ok(salaryPart({ label: "€35–45k" }).indexOf("€35–45k") !== -1);
@@ -459,16 +473,23 @@ assert.ok(
 );
 
 function packPart(job) {
-  return between(SJ.detailsHtml(job), "📦 Pack status", "");
+  var html = SJ.detailsHtml(job);
+  var at = html.indexOf('data-fact="Pack status"');
+  assert.ok(at !== -1);
+  return html.slice(Math.max(0, at - 80), html.indexOf("</li>", at));
 }
 assert.ok(packPart({ title: "Role", packStatus: "none", pipelineStage: "Screen" }).indexOf("not started") !== -1);
+assert.ok(packPart({ title: "Role", packStatus: "none", pipelineStage: "Screen" }).indexOf("is-none") !== -1);
 assert.ok(packPart({ title: "Role", packStatus: "none", pipelineStage: "Screen" }).indexOf("Screen") === -1);
-assert.ok(packPart({ title: "Role", packStatus: "NONE" }).indexOf("not started") !== -1);
-assert.ok(packPart({ title: "Role", packStatus: "ready" }).indexOf(">ready<") !== -1);
-assert.ok(packPart({ title: "Role", packStatus: "applied" }).indexOf(">applied<") !== -1);
-assert.ok(packPart({ title: "Role", packStatus: "submitted" }).indexOf(">submitted<") !== -1);
-assert.ok(packPart({ title: "Role", packStatus: "drafted" }).indexOf(">drafted<") !== -1);
+assert.ok(packPart({ title: "Role", packStatus: "NONE" }).indexOf("is-none") !== -1);
+assert.ok(packPart({ title: "Role", packStatus: "not started" }).indexOf("is-none") !== -1);
+assert.ok(packPart({ title: "Role", packStatus: "not started" }).indexOf("not started") !== -1);
+assert.ok(packPart({ title: "Role", packStatus: "ready" }).indexOf("is-ready") !== -1);
+assert.ok(packPart({ title: "Role", packStatus: "applied" }).indexOf("is-go") !== -1);
+assert.ok(packPart({ title: "Role", packStatus: "submitted" }).indexOf("is-go") !== -1);
+assert.ok(packPart({ title: "Role", packStatus: "drafted" }).indexOf("drafted") !== -1);
 assert.ok(packPart({ title: "Role", pipelineStage: "Screen" }).indexOf("Screen") !== -1);
+assert.ok(packPart({ title: "Role" }).indexOf("is-missing") !== -1);
 assert.ok(packPart({ title: "Role" }).indexOf("not listed") !== -1);
 
 var bare = {
@@ -490,14 +511,19 @@ var bare = {
 };
 var bareHtml = SJ.detailsHtml(bare);
 var bareApply = SJ.detailsApplyHtml(bare);
-assert.strictEqual(bareHtml.split("not listed").length - 1, 10);
+assert.strictEqual(bareHtml.split("not listed").length - 1, 15);
+assert.strictEqual(bareHtml.split('class="fact-chip is-missing"').length - 1, 6);
 assert.ok(bareApply.indexOf("not listed") !== -1);
 assert.ok(bareApply.indexOf("details-apply-btn") === -1);
 assert.ok((bareHtml + bareApply).indexOf(secret) === -1);
 assert.ok((bareHtml + bareApply).indexOf("stealth gap") === -1);
 assert.ok(bareHtml.indexOf("🎯") === -1);
+assert.ok(between(bareHtml, 'data-fact="Salary"', 'data-fact="Work mode"').indexOf("is-missing") !== -1);
 assert.ok(between(bareHtml, "📝 Summary", "📌 Responsibilities").indexOf("not listed") !== -1);
-assert.ok(between(bareHtml, "⚠️ Gaps", "⏳ Deadline").indexOf("not listed") !== -1);
+assert.ok(between(bareHtml, "🧰 Skills", "✅ Why it fits").indexOf("fact-chip is-missing") !== -1);
+assert.ok(bareHtml.indexOf('class="detail-card is-gaps"') !== -1);
+assert.ok(bareHtml.indexOf('class="detail-card is-why"') !== -1);
+assert.ok(between(bareHtml, "⚠️ Gaps", "").indexOf("not listed") !== -1);
 
 var noteOnly = SJ.detailsHtml({
   title: "AI Engineer",

@@ -729,11 +729,6 @@
     return '<p class="detail-missing">not listed</p>';
   }
 
-  function chipValueHtml(text) {
-    if (!text) return missingHtml();
-    return '<p class="detail-chip">' + escapeHtml(text) + "</p>";
-  }
-
   function copyHtml(text) {
     if (!text) return missingHtml();
     return '<p class="detail-copy">' + escapeHtml(text) + "</p>";
@@ -742,7 +737,7 @@
   function bulletHtml(items) {
     if (!items || !items.length) return missingHtml();
     return (
-      "<ul>" +
+      '<ul class="detail-bullets">' +
       items
         .map(function (item) {
           return "<li>" + escapeHtml(item) + "</li>";
@@ -753,7 +748,7 @@
   }
 
   function skillsHtml(chips) {
-    if (!chips || !chips.length) return missingHtml();
+    if (!chips || !chips.length) return '<p class="fact-chip is-missing">not listed</p>';
     return (
       '<ul class="stack">' +
       chips
@@ -767,8 +762,8 @@
 
   function sectionHtml(emoji, label, body, klass) {
     return (
-      '<section class="detail-section' +
-      (klass ? " " + klass : "") +
+      '<section class="' +
+      (klass || "detail-section") +
       '"><h3>' +
       emoji +
       " " +
@@ -776,6 +771,46 @@
       "</h3>" +
       body +
       "</section>"
+    );
+  }
+
+  function packClass(label) {
+    var key = String(label || "").toLowerCase();
+    if (key === "submitted" || key === "applied") return "is-go";
+    if (key === "ready") return "is-ready";
+    if (key === "none" || key === "not started") return "is-none";
+    return "";
+  }
+
+  function factChip(emoji, name, value, extraClass) {
+    var missing = !value;
+    var text = missing ? "not listed" : value;
+    var klass = "fact-chip" + (missing ? " is-missing" : extraClass ? " " + extraClass : "");
+    return (
+      '<li class="' +
+      klass +
+      '" data-fact="' +
+      escapeHtml(name) +
+      '" aria-label="' +
+      escapeHtml(name + ": " + text) +
+      '"><span aria-hidden="true">' +
+      emoji +
+      "</span> " +
+      escapeHtml(text) +
+      "</li>"
+    );
+  }
+
+  function factRow(job) {
+    var pack = packLabel(job);
+    return (
+      '<ul class="fact-row">' +
+      factChip("💰", "Salary", detailSalary(job)) +
+      factChip("🏠", "Work mode", displayMode(job.mode)) +
+      factChip("🎓", "Seniority", detailText(job.seniority)) +
+      factChip("⏳", "Deadline", recordedDate(job.deadline)) +
+      factChip("📦", "Pack status", pack, packClass(pack)) +
+      "</ul>"
     );
   }
 
@@ -789,7 +824,7 @@
       escapeHtml(title) +
       "</h2>";
     if (typeof job.fitScore === "number" && job.fitScore === job.fitScore) {
-      html += '<span class="fit-badge">🎯 ' + escapeHtml(String(job.fitScore)) + "</span>";
+      html += '<span class="fit-badge">🎯 ' + escapeHtml(String(job.fitScore)) + "%</span>";
     }
     html += "</div>";
     var company = detailText(job.company);
@@ -798,17 +833,13 @@
     if (place) html += '<p class="where">📍 ' + escapeHtml(place) + "</p>";
     var date = recordedDate(job.postedAt || job.posted || job.seenAt);
     if (date) html += '<p class="card-line">📅 ' + escapeHtml(date) + "</p>";
+    html += factRow(job);
     html += "</header>";
-    html += sectionHtml("💰", "Salary", chipValueHtml(detailSalary(job)));
-    html += sectionHtml("🏠", "Work mode", chipValueHtml(displayMode(job.mode)));
-    html += sectionHtml("🎓", "Seniority", chipValueHtml(detailText(job.seniority)));
     html += sectionHtml("📝", "Summary", copyHtml(detailText(job.summary)));
     html += sectionHtml("📌", "Responsibilities", bulletHtml(detailLines(job.responsibilities)));
     html += sectionHtml("🧰", "Skills", skillsHtml(detailChips(job)));
-    html += sectionHtml("✅", "Why it fits", bulletHtml(whyItems(job)), "is-why");
-    html += sectionHtml("⚠️", "Gaps", bulletHtml(detailLines(job.gaps)), "is-gaps");
-    html += sectionHtml("⏳", "Deadline", chipValueHtml(recordedDate(job.deadline)));
-    html += sectionHtml("📦", "Pack status", chipValueHtml(packLabel(job)));
+    html += sectionHtml("✅", "Why it fits", bulletHtml(whyItems(job)), "detail-card is-why");
+    html += sectionHtml("⚠️", "Gaps", bulletHtml(detailLines(job.gaps)), "detail-card is-gaps");
     return html;
   }
 
