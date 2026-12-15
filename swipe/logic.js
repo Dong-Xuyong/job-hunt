@@ -410,6 +410,79 @@
     return null;
   }
 
+  var PLACEHOLDER = /^(?:not recorded|location not recorded|source not recorded|fit not scored|no fit note was recorded|stack, growth, and size: not recorded|date applied not recorded|stack: not recorded|growth: not recorded|size: not recorded)\.?$/i;
+
+  function shownText(value) {
+    if (value == null) return "";
+    var text = String(value).replace(/\s+/g, " ").trim();
+    if (!text || PLACEHOLDER.test(text)) return "";
+    return text;
+  }
+
+  function fitSummary(note, limit) {
+    var text = shownText(note);
+    var max = typeof limit === "number" && limit >= 2 ? Math.floor(limit) : 140;
+    if (text.length <= max) return text;
+    var budget = max - 1;
+    var cut = text.slice(0, budget);
+    var space = cut.lastIndexOf(" ");
+    if (space >= Math.floor(budget * 0.6)) cut = cut.slice(0, space);
+    cut = cut.replace(/[\s,.;:–—\-]+$/, "");
+    if (!cut) cut = text.slice(0, budget);
+    return cut + "…";
+  }
+
+  function whereLine(job) {
+    job = isRecord(job) ? job : {};
+    var place = shownText(job.place);
+    var mode = shownText(job.mode);
+    var loc = place || shownText(job.locationLabel);
+    if (loc && mode) {
+      var locLow = loc.toLowerCase();
+      var modeLow = mode.toLowerCase();
+      if (locLow === modeLow || locLow.indexOf(modeLow) !== -1) return loc;
+      return loc + " · " + mode;
+    }
+    return loc || mode || "";
+  }
+
+  function sourceLabel(job, day) {
+    job = isRecord(job) ? job : {};
+    var source = shownText(job.source);
+    var age = ageLabel(job.seenAt, day);
+    if (source && age) return source + " · " + age;
+    return source;
+  }
+
+  function detailFields(job) {
+    job = isRecord(job) ? job : {};
+    var fields = {};
+    var where = whereLine(job);
+    if (where) fields.where = where;
+    var note = shownText(job.fitNote);
+    if (note) fields.fitNote = note;
+    var stack = [];
+    (Array.isArray(job.stack) ? job.stack : []).forEach(function (chip) {
+      var text = shownText(chip);
+      if (text) stack.push(text);
+    });
+    if (stack.length) fields.stack = stack;
+    var growth = shownText(job.growth);
+    if (growth) fields.growth = growth;
+    var size = shownText(job.size);
+    if (size) fields.size = size;
+    var source = shownText(job.source);
+    if (source) fields.source = source;
+    var pipeline = shownText(job.pipelineStage);
+    if (pipeline) fields.pipeline = pipeline;
+    var salary = salaryText(job);
+    if (salary) fields.salary = salary;
+    if (typeof job.fitScore === "number") fields.fitScore = job.fitScore;
+    var url = safeHttpUrl(job.url);
+    if (url) fields.url = url;
+    return fields;
+  }
+
   function validateFeed(data) {
     var errors = [];
     if (!isRecord(data)) return ["feed is not an object"];
@@ -461,6 +534,11 @@
     dismissGate: dismissGate,
     safeHttpUrl: safeHttpUrl,
     salaryText: salaryText,
+    shownText: shownText,
+    fitSummary: fitSummary,
+    whereLine: whereLine,
+    sourceLabel: sourceLabel,
+    detailFields: detailFields,
     validateFeed: validateFeed,
     clone: clone,
   };
