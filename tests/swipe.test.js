@@ -307,4 +307,229 @@ assert.strictEqual(SJ.cardModel({ title: "RAG Engineer ragtime" }).chips.some(fu
 assert.strictEqual(SJ.cardModel({ title: "ragtime only" }).chips.length, 0);
 assert.strictEqual(SJ.cardModel({ fitNote: "Gap recorded: no measured eval metrics yet, and the posting asks 1-3 years." }).gaps.length, 2);
 
+assert.ok(appSrc.indexOf("SJ.detailsHtml") !== -1);
+assert.ok(appSrc.indexOf("detailsApplyHtml") !== -1);
+assert.strictEqual(appSrc.indexOf("fitNote"), -1);
+assert.strictEqual(appSrc.indexOf("fit-note-full"), -1);
+assert.ok(swipeCss.indexOf("details-panel") !== -1);
+assert.ok(swipeCss.indexOf("details-scroll") !== -1);
+assert.ok(swipeCss.indexOf("details-dock") !== -1);
+assert.ok(swipeCss.indexOf("min(412px, 100%)") !== -1);
+assert.ok(swipeCss.indexOf("detail-missing") !== -1);
+assert.ok(swipeCss.indexOf("details-apply-btn") !== -1);
+assert.strictEqual(swipeCss.indexOf("fit-note-full"), -1);
+assert.ok(swipeHtml.indexOf("details-panel") !== -1);
+assert.ok(swipeHtml.indexOf('class="details-scroll"') !== -1);
+assert.ok(swipeHtml.indexOf('id="details-apply"') !== -1);
+assert.ok(swipeHtml.indexOf("styles.css?v=4") !== -1);
+assert.ok(swipeHtml.indexOf("logic.js?v=4") !== -1);
+assert.ok(swipeHtml.indexOf("app.js?v=4") !== -1);
+assert.ok(swipeHtml.indexOf('id="details-apply"') > swipeHtml.indexOf('id="details-body"'));
+
+function between(html, start, end) {
+  var from = html.indexOf(start);
+  assert.ok(from !== -1, "missing " + start);
+  var to = end ? html.indexOf(end, from + start.length) : html.length;
+  assert.ok(to > from, "missing " + end);
+  return html.slice(from + start.length, to);
+}
+
+var secret = "INTERNAL-AGENT-NOTE do not show this pack path or Gaps: stealth gap phrase.";
+var fullJob = {
+  id: "full",
+  title: "Applied AI Engineer",
+  company: "Example Labs",
+  place: "Lisbon",
+  mode: "hybrid",
+  locationLabel: "Lisbon / Porto",
+  seniority: "Senior",
+  summary: "Builds retrieval systems for support. Works with the product team on evals.",
+  responsibilities: ["Own the RAG service", "Write evals"],
+  fitReasons: ["RAG matches the profile", "Lisbon hybrid commute"],
+  whyFits: ["Should not win over fitReasons"],
+  gaps: ["No LangGraph in production"],
+  deadline: "2026-12-31",
+  packStatus: "ready",
+  pipelineStage: "Screen",
+  salary: "€70–90k",
+  stack: ["LangChain", "RAG", "Python"],
+  fitScore: 82,
+  fitNote: secret,
+  url: "https://example.com/jobs/ai?role=1&ref=2",
+  seenAt: "2026-12-01",
+};
+var fullHtml = SJ.detailsHtml(fullJob);
+var fullApply = SJ.detailsApplyHtml(fullJob);
+var fullSheet = fullHtml + fullApply;
+assert.ok(fullSheet.indexOf(secret) === -1);
+assert.ok(fullSheet.indexOf("stealth gap") === -1);
+assert.ok(fullSheet.indexOf("Should not win") === -1);
+assert.ok(fullSheet.indexOf("Screen") === -1);
+assert.strictEqual(fullSheet.split("not listed").length - 1, 0);
+assert.ok(between(fullHtml, 'id="details-title"', "💰 Salary").indexOf("🎯 82") !== -1);
+assert.ok(between(fullHtml, 'id="details-title"', "💰 Salary").indexOf("Example Labs") !== -1);
+assert.ok(between(fullHtml, 'id="details-title"', "💰 Salary").indexOf("Lisbon / Porto") !== -1);
+assert.ok(between(fullHtml, 'id="details-title"', "💰 Salary").indexOf("1 Dec 2026") !== -1);
+assert.ok(between(fullHtml, "💰 Salary", "🏠 Work mode").indexOf("€70–90k") !== -1);
+assert.ok(between(fullHtml, "🏠 Work mode", "🎓 Seniority").indexOf("Hybrid") !== -1);
+assert.ok(between(fullHtml, "🎓 Seniority", "📝 Summary").indexOf("Senior") !== -1);
+assert.ok(between(fullHtml, "📝 Summary", "📌 Responsibilities").indexOf("Builds retrieval systems") !== -1);
+assert.ok(between(fullHtml, "📝 Summary", "📌 Responsibilities").indexOf(secret) === -1);
+assert.ok(between(fullHtml, "📌 Responsibilities", "🧰 Skills").indexOf("Own the RAG service") !== -1);
+assert.ok(between(fullHtml, "📌 Responsibilities", "🧰 Skills").indexOf("Write evals") !== -1);
+var skills = between(fullHtml, "🧰 Skills", "✅ Why it fits");
+assert.ok(skills.indexOf("RAG") !== -1);
+assert.ok(skills.indexOf('class="is-profile"') !== -1);
+assert.ok(skills.indexOf("LangChain") !== -1);
+assert.ok(between(fullHtml, "✅ Why it fits", "⚠️ Gaps").indexOf("RAG matches the profile") !== -1);
+assert.ok(between(fullHtml, "⚠️ Gaps", "⏳ Deadline").indexOf("No LangGraph in production") !== -1);
+assert.ok(between(fullHtml, "⏳ Deadline", "📦 Pack status").indexOf("31 Dec 2026") !== -1);
+assert.ok(between(fullHtml, "📦 Pack status", "").indexOf("ready") !== -1);
+assert.ok(fullApply.indexOf("Apply / open posting") !== -1);
+assert.ok(fullApply.indexOf('target="_blank"') !== -1);
+assert.ok(fullApply.indexOf('rel="noopener noreferrer"') !== -1);
+assert.ok(fullApply.indexOf("https://example.com/jobs/ai?role=1&amp;ref=2") !== -1);
+assert.ok(fullApply.indexOf("javascript:") === -1);
+var orderLabels = [
+  "💰 Salary",
+  "🏠 Work mode",
+  "🎓 Seniority",
+  "📝 Summary",
+  "📌 Responsibilities",
+  "🧰 Skills",
+  "✅ Why it fits",
+  "⚠️ Gaps",
+  "⏳ Deadline",
+  "📦 Pack status",
+];
+var orderAt = -1;
+orderLabels.forEach(function (label) {
+  var at = fullHtml.indexOf(label);
+  assert.ok(at > orderAt, label);
+  orderAt = at;
+});
+assert.ok(fullSheet.indexOf("Apply / open posting") > orderAt);
+
+[
+  ["onsite", "Onsite"],
+  ["hybrid", "Hybrid"],
+  ["remote", "Remote"],
+  ["ONSITE", "Onsite"],
+  ["Onsite", "Onsite"],
+].forEach(function (pair) {
+  var part = between(SJ.detailsHtml({ title: "Role", mode: pair[0] }), "🏠 Work mode", "🎓 Seniority");
+  assert.ok(part.indexOf(">" + pair[1] + "<") !== -1, pair[0]);
+  assert.ok(part.indexOf("not listed") === -1, pair[0]);
+});
+
+function salaryPart(salary) {
+  return between(SJ.detailsHtml({ title: "Role", salary: salary }), "💰 Salary", "🏠 Work mode");
+}
+assert.ok(salaryPart("€80k").indexOf("€80k") !== -1);
+assert.ok(salaryPart({ label: "€35–45k" }).indexOf("€35–45k") !== -1);
+assert.ok(salaryPart("Not listed").indexOf("not listed") !== -1);
+assert.ok(salaryPart("Not listed").indexOf("Not listed") === -1);
+assert.ok(salaryPart({ label: "Not listed" }).indexOf("not listed") !== -1);
+assert.ok(salaryPart({ label: "  " }).indexOf("not listed") !== -1);
+assert.ok(salaryPart("").indexOf("not listed") !== -1);
+assert.ok(salaryPart("  ").indexOf("not listed") !== -1);
+assert.ok(salaryPart(null).indexOf("not listed") !== -1);
+
+assert.ok(
+  between(SJ.detailsHtml({ title: "Role", whyFits: ["Ships RAG"], fitNote: secret }), "✅ Why it fits", "⚠️ Gaps").indexOf(
+    "Ships RAG"
+  ) !== -1
+);
+assert.ok(
+  between(
+    SJ.detailsHtml({ title: "Role", fitReasons: null, whyFits: ["Fallback reason"], fitNote: secret }),
+    "✅ Why it fits",
+    "⚠️ Gaps"
+  ).indexOf("Fallback reason") !== -1
+);
+assert.ok(
+  between(SJ.detailsHtml({ title: "Role", fitReasons: [], whyFits: ["From why"] }), "✅ Why it fits", "⚠️ Gaps").indexOf(
+    "From why"
+  ) === -1
+);
+assert.ok(
+  between(SJ.detailsHtml({ title: "Role", fitReasons: [], whyFits: ["From why"] }), "✅ Why it fits", "⚠️ Gaps").indexOf(
+    "not listed"
+  ) !== -1
+);
+
+function packPart(job) {
+  return between(SJ.detailsHtml(job), "📦 Pack status", "");
+}
+assert.ok(packPart({ title: "Role", packStatus: "none", pipelineStage: "Screen" }).indexOf("not started") !== -1);
+assert.ok(packPart({ title: "Role", packStatus: "none", pipelineStage: "Screen" }).indexOf("Screen") === -1);
+assert.ok(packPart({ title: "Role", packStatus: "NONE" }).indexOf("not started") !== -1);
+assert.ok(packPart({ title: "Role", packStatus: "ready" }).indexOf(">ready<") !== -1);
+assert.ok(packPart({ title: "Role", packStatus: "applied" }).indexOf(">applied<") !== -1);
+assert.ok(packPart({ title: "Role", packStatus: "submitted" }).indexOf(">submitted<") !== -1);
+assert.ok(packPart({ title: "Role", packStatus: "drafted" }).indexOf(">drafted<") !== -1);
+assert.ok(packPart({ title: "Role", pipelineStage: "Screen" }).indexOf("Screen") !== -1);
+assert.ok(packPart({ title: "Role" }).indexOf("not listed") !== -1);
+
+var bare = {
+  title: "AI Engineer",
+  company: "N26",
+  fitNote: secret,
+  salary: null,
+  mode: "",
+  seniority: null,
+  summary: "",
+  responsibilities: [],
+  fitReasons: [],
+  gaps: [],
+  deadline: null,
+  stack: [],
+  fitScore: null,
+  url: "",
+  pipelineStage: null,
+};
+var bareHtml = SJ.detailsHtml(bare);
+var bareApply = SJ.detailsApplyHtml(bare);
+assert.strictEqual(bareHtml.split("not listed").length - 1, 10);
+assert.ok(bareApply.indexOf("not listed") !== -1);
+assert.ok(bareApply.indexOf("details-apply-btn") === -1);
+assert.ok((bareHtml + bareApply).indexOf(secret) === -1);
+assert.ok((bareHtml + bareApply).indexOf("stealth gap") === -1);
+assert.ok(bareHtml.indexOf("🎯") === -1);
+assert.ok(between(bareHtml, "📝 Summary", "📌 Responsibilities").indexOf("not listed") !== -1);
+assert.ok(between(bareHtml, "⚠️ Gaps", "⏳ Deadline").indexOf("not listed") !== -1);
+
+var noteOnly = SJ.detailsHtml({
+  title: "AI Engineer",
+  fitNote: "Gaps: production LangGraph, two years of Python. Priority A internal note.",
+});
+assert.ok(noteOnly.indexOf("production LangGraph") === -1);
+assert.ok(noteOnly.indexOf("Priority A") === -1);
+assert.ok(between(noteOnly, "📝 Summary", "📌 Responsibilities").indexOf("not listed") !== -1);
+
+var nasty = SJ.detailsHtml({
+  title: '"><img src=x onerror=alert(1)>',
+  company: "A & B",
+  summary: "<b>bold</b>",
+  responsibilities: ["<script>alert(1)</script>"],
+  fitReasons: ["it's a fit"],
+});
+assert.ok(nasty.indexOf("<script>") === -1);
+assert.ok(nasty.indexOf("<img") === -1);
+assert.ok(nasty.indexOf("&lt;b&gt;bold&lt;/b&gt;") !== -1);
+assert.ok(nasty.indexOf("A &amp; B") !== -1);
+assert.ok(nasty.indexOf("it&#39;s a fit") !== -1);
+assert.ok(SJ.detailsApplyHtml({ url: "javascript:alert(1)", fitNote: secret }).indexOf("not listed") !== -1);
+assert.ok(SJ.detailsApplyHtml({ url: "javascript:alert(1)" }).indexOf("javascript:") === -1);
+assert.ok(SJ.detailsHtml(null).indexOf("no longer in the feed") !== -1);
+
+feed.jobs.forEach(function (job) {
+  var html = SJ.detailsHtml(job) + SJ.detailsApplyHtml(job);
+  if (job.fitNote) assert.ok(html.indexOf(job.fitNote) === -1, job.id);
+  assert.ok(between(SJ.detailsHtml(job), "📝 Summary", "📌 Responsibilities").indexOf("Priority") === -1, job.id);
+  if (job.url && job.url.indexOf("&") === -1) {
+    assert.ok(SJ.detailsApplyHtml(job).indexOf(job.url) !== -1, job.id);
+  }
+});
+
 console.log("swipe.test.js: ok (" + feed.jobs.length + " public roles)");

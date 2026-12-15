@@ -299,7 +299,6 @@ body.dx {
 .where,
 .card-line,
 .fit-note,
-.fit-note-full,
 .source,
 .applied-meta,
 .fine {
@@ -316,8 +315,7 @@ body.dx {
   font-size: 0.92rem;
 }
 
-.fit-note,
-.fit-note-full {
+.fit-note {
   font-size: 0.98rem;
 }
 
@@ -774,5 +772,173 @@ html.jobs-fullscreen .jobs-fullscreen-btn {
   .role,
   .icon-btn {
     transition: none;
+  }
+}
+
+/* Details is a phone-width sheet that fills the screen. The menu stays a bottom sheet. */
+#details-sheet {
+  align-items: stretch;
+  justify-content: center;
+}
+
+#details-sheet .details-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(412px, 100%);
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 0;
+}
+
+#details-sheet .sheet-head {
+  position: static;
+  flex: none;
+  margin: 0;
+  padding: max(6px, env(safe-area-inset-top)) 8px 0;
+}
+
+#details-sheet .details-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 16px 20px;
+  -webkit-overflow-scrolling: touch;
+}
+
+#details-sheet .detail-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  margin-bottom: 14px;
+}
+
+#details-sheet .detail-head h2 {
+  margin: 0;
+  font-size: clamp(1.35rem, 4.8vw, 1.85rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+#details-sheet .detail-section {
+  margin: 0 0 14px;
+}
+
+#details-sheet .detail-section h3 {
+  margin: 0 0 6px;
+  color: var(--dx-text, #0d0b08);
+  font-size: 0.95rem;
+  font-weight: 750;
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 1.3;
+}
+
+#details-sheet .detail-section.is-gaps h3 {
+  color: #9a3412;
+}
+
+html.dark #details-sheet .detail-section.is-gaps h3 {
+  color: #fdba74;
+}
+
+#details-sheet .detail-copy {
+  margin: 0;
+  font-size: 0.98rem;
+  line-height: 1.45;
+}
+
+#details-sheet .detail-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  margin: 0;
+  padding: 0.15rem 0.7rem;
+  border-radius: 999px;
+  background: var(--dx-accent-soft, hsl(224 76% 48% / 0.12));
+  color: var(--dx-accent, #1d4ed8);
+  font-size: 0.92rem;
+  font-weight: 750;
+  line-height: 1.3;
+}
+
+#details-sheet .detail-missing {
+  margin: 0;
+  color: var(--dx-muted, #5c574f);
+  font-size: 0.92rem;
+  font-weight: 500;
+  font-style: normal;
+}
+
+#details-sheet .detail-section ul {
+  margin: 0;
+  padding-left: 1.15rem;
+}
+
+#details-sheet .detail-section li {
+  margin: 0.15rem 0;
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+
+#details-sheet .detail-section .stack {
+  padding-left: 0;
+}
+
+#details-sheet .details-dock {
+  flex: none;
+  padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--dx-border, #e2e0d9);
+  background: var(--dx-card-solid, #fff);
+}
+
+.details-apply-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background: var(--dx-accent, #1d4ed8);
+  color: #fff;
+  font: 700 1.05rem/1.2 var(--dx-font, "Encode Sans", sans-serif);
+  text-align: center;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+
+.details-apply-btn:hover,
+.details-apply-btn:focus {
+  color: #fff;
+}
+
+.details-apply-missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 52px;
+  margin: 0;
+  color: var(--dx-muted, #5c574f);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+@media (min-width: 720px) {
+  #details-sheet {
+    align-items: stretch;
+    padding: 0;
+  }
+
+  #details-sheet .details-panel {
+    width: min(412px, 100%);
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
   }
 }

@@ -388,56 +388,17 @@
     els.appliedList.innerHTML = listHtml(applied, true);
   }
 
-  function sourceHtml(job) {
-    var fields = SJ.detailFields(job);
-    var label = SJ.sourceLabel(job, today());
-    if (!label && !fields.url) return "";
-    var text = label || "Open role";
-    if (!fields.url) return '<p class="source">' + escapeHtml(text) + "</p>";
-    return (
-      '<p class="source"><a href="' +
-      escapeHtml(fields.url) +
-      '" target="_blank" rel="noopener noreferrer">' +
-      escapeHtml(text) +
-      "</a></p>"
-    );
-  }
-
-  function detailsHtml(job) {
-    if (!job) return '<h2 id="details-title">Details</h2><p class="fine">This role is no longer in the feed.</p>';
-    var fields = SJ.detailFields(job);
-    var html =
-      '<h2 id="details-title">' +
-      escapeHtml(SJ.shownText(job.title) || job.title || "Details") +
-      "</h2>";
-    if (SJ.shownText(job.company)) html += '<p class="company">' + escapeHtml(SJ.shownText(job.company)) + "</p>";
-    var card = SJ.cardModel(job);
-    if (fields.where) html += '<p class="where">' + escapeHtml(fields.where) + "</p>";
-    if (card.date) html += '<p class="card-line">📅 ' + escapeHtml(card.date) + "</p>";
-    if (fields.fitNote) html += '<p class="fit-note-full">' + escapeHtml(fields.fitNote) + "</p>";
-    if (typeof fields.fitScore === "number") html += '<p class="card-line">Fit ' + escapeHtml(String(fields.fitScore)) + "%</p>";
-    if (fields.stack && fields.stack.length) {
-      html +=
-        '<ul class="stack" aria-label="Tech stack">' +
-        fields.stack
-          .map(function (chip) {
-            return "<li>" + escapeHtml(chip) + "</li>";
-          })
-          .join("") +
-        "</ul>";
-    }
-    if (fields.growth) html += '<p class="card-line">Growth · ' + escapeHtml(fields.growth) + "</p>";
-    if (fields.size) html += '<p class="card-line">Size · ' + escapeHtml(fields.size) + "</p>";
-    if (fields.salary) html += '<p class="card-line">Salary · ' + escapeHtml(fields.salary) + "</p>";
-    if (fields.pipeline) html += '<p class="card-line">Pipeline · ' + escapeHtml(fields.pipeline) + "</p>";
-    html += sourceHtml(job);
-    html += statusHtml(job, appliedRecord(job.id));
+  function renderDetails(job) {
+    var html = SJ.detailsHtml(job);
+    if (job) html += statusHtml(job, appliedRecord(job.id));
     return html;
   }
 
   function paintDetails() {
     if (!els.details || els.details.hidden) return;
-    els.detailsBody.innerHTML = detailsHtml(jobById(detailsFor));
+    var job = jobById(detailsFor);
+    els.detailsBody.innerHTML = renderDetails(job);
+    if (els.detailsApply) els.detailsApply.innerHTML = SJ.detailsApplyHtml(job);
   }
 
   function paintNote() {
@@ -888,6 +849,7 @@
       menuBtn: $("menu-btn"),
       details: $("details-sheet"),
       detailsBody: $("details-body"),
+      detailsApply: $("details-apply"),
       fullscreen: $("fullscreen-btn"),
     };
     loadLocal();

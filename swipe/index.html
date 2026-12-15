@@ -13,7 +13,7 @@
   <script src="../dong-ui/theme.js"></script>
   <link rel="stylesheet" href="../dong-ui/theme.css?v=1" />
   <link rel="stylesheet" href="/ui/shell.css?v=1" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body class="dx">
   <div class="swipe-app" id="swipe-app">
@@ -84,18 +84,19 @@
 
   <div id="details-sheet" class="sheet" hidden>
     <button type="button" class="sheet-backdrop" data-close="details" aria-label="Close details"></button>
-    <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="details-title">
+    <div class="sheet-panel details-panel" role="dialog" aria-modal="true" aria-labelledby="details-title">
       <div class="sheet-head">
         <button type="button" class="icon-btn sheet-close" data-close="details" aria-label="Close details">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
         </button>
       </div>
-      <div id="details-body"><h2 id="details-title">Details</h2></div>
+      <div id="details-body" class="details-scroll"><h2 id="details-title">Details</h2></div>
+      <div id="details-apply" class="details-dock"></div>
     </div>
   </div>
 
   <script src="../dong-ui/gh-sync.js?v=1"></script>
-  <script src="logic.js?v=3"></script>
-  <script src="app.js?v=3"></script>
+  <script src="logic.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

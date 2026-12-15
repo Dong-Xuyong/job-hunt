@@ -644,6 +644,186 @@
     };
   }
 
+  function escapeHtml(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  // User-facing details copy. fitNote is an internal agent note and is never read here.
+  function detailText(value) {
+    var text = shownText(value);
+    if (!text || /^not listed$/i.test(text)) return "";
+    return text;
+  }
+
+  function detailLines(value) {
+    if (!Array.isArray(value)) return [];
+    var out = [];
+    value.forEach(function (item) {
+      if (typeof item !== "string") return;
+      var text = detailText(item);
+      if (text) out.push(text);
+    });
+    return out;
+  }
+
+  function detailSalary(job) {
+    var text = salaryText(job);
+    if (text == null) return "";
+    return detailText(String(text).replace(/\s+/g, " ").trim());
+  }
+
+  function displayMode(mode) {
+    if (typeof mode !== "string") return "";
+    var text = detailText(mode);
+    if (!text) return "";
+    var key = text.toLowerCase().replace(/[\s_-]+/g, "");
+    if (key === "onsite") return "Onsite";
+    if (key === "hybrid") return "Hybrid";
+    if (key === "remote") return "Remote";
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
+  function whyItems(job) {
+    if (Array.isArray(job.fitReasons)) return detailLines(job.fitReasons);
+    if (Array.isArray(job.whyFits)) return detailLines(job.whyFits);
+    return [];
+  }
+
+  var PACK_LABELS = {
+    none: "not started",
+    "not started": "not started",
+    drafted: "drafted",
+    ready: "ready",
+    applied: "applied",
+    submitted: "submitted",
+  };
+
+  function packLabel(job) {
+    var raw = typeof job.packStatus === "string" ? detailText(job.packStatus) : "";
+    if (raw) return PACK_LABELS[raw.toLowerCase()] || raw;
+    return typeof job.pipelineStage === "string" ? detailText(job.pipelineStage) : "";
+  }
+
+  function detailChips(job) {
+    var seen = {};
+    var chips = [];
+    detailLines(Array.isArray(job.stack) ? job.stack : []).forEach(function (label) {
+      var key = label.toLowerCase();
+      if (seen[key]) return;
+      seen[key] = true;
+      chips.push({ label: label, profile: isProfileChip(label) });
+    });
+    chips.sort(function (a, b) {
+      if (a.profile === b.profile) return 0;
+      return a.profile ? -1 : 1;
+    });
+    return chips;
+  }
+
+  function missingHtml() {
+    return '<p class="detail-missing">not listed</p>';
+  }
+
+  function chipValueHtml(text) {
+    if (!text) return missingHtml();
+    return '<p class="detail-chip">' + escapeHtml(text) + "</p>";
+  }
+
+  function copyHtml(text) {
+    if (!text) return missingHtml();
+    return '<p class="detail-copy">' + escapeHtml(text) + "</p>";
+  }
+
+  function bulletHtml(items) {
+    if (!items || !items.length) return missingHtml();
+    return (
+      "<ul>" +
+      items
+        .map(function (item) {
+          return "<li>" + escapeHtml(item) + "</li>";
+        })
+        .join("") +
+      "</ul>"
+    );
+  }
+
+  function skillsHtml(chips) {
+    if (!chips || !chips.length) return missingHtml();
+    return (
+      '<ul class="stack">' +
+      chips
+        .map(function (chip) {
+          return "<li" + (chip.profile ? ' class="is-profile"' : "") + ">" + escapeHtml(chip.label) + "</li>";
+        })
+        .join("") +
+      "</ul>"
+    );
+  }
+
+  function sectionHtml(emoji, label, body, klass) {
+    return (
+      '<section class="detail-section' +
+      (klass ? " " + klass : "") +
+      '"><h3>' +
+      emoji +
+      " " +
+      label +
+      "</h3>" +
+      body +
+      "</section>"
+    );
+  }
+
+  function detailsHtml(job) {
+    if (!isRecord(job)) {
+      return '<h2 id="details-title">Details</h2><p class="fine">This role is no longer in the feed.</p>';
+    }
+    var title = shownText(job.title) || "Details";
+    var html =
+      '<header class="detail-head"><div class="role-head"><h2 id="details-title">' +
+      escapeHtml(title) +
+      "</h2>";
+    if (typeof job.fitScore === "number" && job.fitScore === job.fitScore) {
+      html += '<span class="fit-badge">🎯 ' + escapeHtml(String(job.fitScore)) + "</span>";
+    }
+    html += "</div>";
+    var company = detailText(job.company);
+    if (company) html += '<p class="company">🏢 ' + escapeHtml(company) + "</p>";
+    var place = detailText(job.locationLabel) || detailText(job.place);
+    if (place) html += '<p class="where">📍 ' + escapeHtml(place) + "</p>";
+    var date = recordedDate(job.postedAt || job.posted || job.seenAt);
+    if (date) html += '<p class="card-line">📅 ' + escapeHtml(date) + "</p>";
+    html += "</header>";
+    html += sectionHtml("💰", "Salary", chipValueHtml(detailSalary(job)));
+    html += sectionHtml("🏠", "Work mode", chipValueHtml(displayMode(job.mode)));
+    html += sectionHtml("🎓", "Seniority", chipValueHtml(detailText(job.seniority)));
+    html += sectionHtml("📝", "Summary", copyHtml(detailText(job.summary)));
+    html += sectionHtml("📌", "Responsibilities", bulletHtml(detailLines(job.responsibilities)));
+    html += sectionHtml("🧰", "Skills", skillsHtml(detailChips(job)));
+    html += sectionHtml("✅", "Why it fits", bulletHtml(whyItems(job)), "is-why");
+    html += sectionHtml("⚠️", "Gaps", bulletHtml(detailLines(job.gaps)), "is-gaps");
+    html += sectionHtml("⏳", "Deadline", chipValueHtml(recordedDate(job.deadline)));
+    html += sectionHtml("📦", "Pack status", chipValueHtml(packLabel(job)));
+    return html;
+  }
+
+  function detailsApplyHtml(job) {
+    var url = safeHttpUrl(isRecord(job) ? job.url : "");
+    if (!url) {
+      return '<p class="details-apply-missing">🔗 <span class="detail-missing">not listed</span></p>';
+    }
+    return (
+      '<a class="details-apply-btn" href="' +
+      escapeHtml(url) +
+      '" target="_blank" rel="noopener noreferrer">🔗 Apply / open posting</a>'
+    );
+  }
+
   function validateFeed(data) {
     var errors = [];
     if (!isRecord(data)) return ["feed is not an object"];
@@ -701,6 +881,8 @@
     sourceLabel: sourceLabel,
     detailFields: detailFields,
     cardModel: cardModel,
+    detailsHtml: detailsHtml,
+    detailsApplyHtml: detailsApplyHtml,
     validateFeed: validateFeed,
     clone: clone,
   };
