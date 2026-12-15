@@ -436,7 +436,7 @@
     job = isRecord(job) ? job : {};
     var place = shownText(job.place);
     var mode = shownText(job.mode);
-    var loc = place || shownText(job.locationLabel);
+    var loc = shownText(job.locationLabel) || place;
     if (loc && mode) {
       var locLow = loc.toLowerCase();
       var modeLow = mode.toLowerCase();
@@ -481,6 +481,167 @@
     var url = safeHttpUrl(job.url);
     if (url) fields.url = url;
     return fields;
+  }
+
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var SKILL_KEYWORDS = [
+    "vector databases",
+    "vector database",
+    "vector DB",
+    "Machine Learning",
+    "Semantic Kernel",
+    "LangChain",
+    "LangGraph",
+    "LlamaIndex",
+    "ChromaDB",
+    "pgvector",
+    "TypeScript",
+    "JavaScript",
+    "PyTorch",
+    "Python",
+    "Gemini",
+    "Genkit",
+    "OpenAI",
+    "Claude",
+    "Bedrock",
+    "Azure",
+    "AWS",
+    "Kubernetes",
+    "Docker",
+    "Firebase",
+    "React",
+    "GenAI",
+    "BM25",
+    "LLMs",
+    "LLM",
+    "MCP",
+    "RAG",
+    "SQL",
+    "ML",
+    "LoRA",
+    "Embeddings",
+  ];
+  var PROFILE_RE = /\b(rag|llms?|genai|gemini|genkit|chromadb|typescript|bm25|embeddings|machine learning|ml|vector databases?|vector db)\b/i;
+
+  function escapeReg(text) {
+    return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function recordedDate(value) {
+    var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ""));
+    if (!match) return "";
+    var month = MONTHS[+match[2] - 1];
+    if (!month) return "";
+    return String(+match[3]) + " " + month + " " + match[1];
+  }
+
+  function priorityLetter(job) {
+    var direct = shownText(job && job.priority);
+    if (/^[ABC]$/i.test(direct)) return direct.toUpperCase();
+    var match = /\bPriority\s+([ABC])\b/i.exec(String((job && job.fitNote) || ""));
+    return match ? match[1].toUpperCase() : "";
+  }
+
+  function isProfileChip(label) {
+    return PROFILE_RE.test(String(label || ""));
+  }
+
+  function matchKeywords(text) {
+    var found = [];
+    var source = String(text || "");
+    SKILL_KEYWORDS.forEach(function (word) {
+      var re = new RegExp("(?:^|[^A-Za-z0-9])" + escapeReg(word) + "(?=$|[^A-Za-z0-9])", "i");
+      if (re.test(source)) found.push(word);
+    });
+    return found;
+  }
+
+  function gapPieces(text) {
+    var raw = String(text || "");
+    var parts = raw.split(/\s*;\s*/);
+    if (parts.length === 1) parts = raw.split(/\s*,\s+|\s+\band\b\s+/i);
+    var out = [];
+    parts.forEach(function (part) {
+      var clean = shownText(String(part || "").replace(/^(?:and|or)\s+/i, ""));
+      if (clean) out.push(clean);
+    });
+    return out;
+  }
+
+  function noteParagraphs(note) {
+    return String(note || "")
+      .split(/\n+/)
+      .map(function (part) {
+        return part.replace(/\s+/g, " ").trim();
+      })
+      .filter(Boolean);
+  }
+
+  function withoutPlaceholder(text) {
+    return shownText(String(text || "").replace(/\bNo fit note was recorded on that scan\.?/gi, " "));
+  }
+
+  function cardModel(job) {
+    job = isRecord(job) ? job : {};
+    var gaps = [];
+    var body = [];
+    noteParagraphs(job.fitNote).forEach(function (paragraph) {
+      var head = /^(?:gaps?|gap recorded)\s*:\s*(.+)$/i.exec(paragraph);
+      if (head) {
+        gaps = gaps.concat(gapPieces(head[1]));
+        return;
+      }
+      var inline = /\b(?:gaps?|gap recorded)\s*:\s*([^.]+)/i.exec(paragraph);
+      if (inline) {
+        gaps = gaps.concat(gapPieces(inline[1]));
+        var rest = withoutPlaceholder(paragraph.replace(inline[0], " "));
+        if (rest) body.push(rest);
+        return;
+      }
+      var cleaned = withoutPlaceholder(paragraph);
+      if (cleaned) body.push(cleaned);
+    });
+    gaps = gaps.slice(0, 2);
+    var why = [];
+    var summary = "";
+    if (body.length >= 2) {
+      summary = body[0];
+      why = body.slice(1, 4);
+    } else {
+      summary = body.join(" ");
+    }
+    var score = typeof job.fitScore === "number" ? job.fitScore : null;
+    var labels = [];
+    (Array.isArray(job.stack) ? job.stack : []).forEach(function (chip) {
+      var text = shownText(chip);
+      if (text) labels.push(text);
+    });
+    if (!labels.length) labels = matchKeywords([job.title, job.fitNote].filter(Boolean).join("\n"));
+    var seen = {};
+    var chips = [];
+    labels.forEach(function (label) {
+      var key = label.toLowerCase();
+      if (seen[key]) return;
+      seen[key] = true;
+      chips.push({ label: label, profile: isProfileChip(label) });
+    });
+    chips.sort(function (a, b) {
+      if (a.profile === b.profile) return 0;
+      return a.profile ? -1 : 1;
+    });
+    return {
+      title: shownText(job.title),
+      company: shownText(job.company),
+      where: whereLine(job),
+      salary: salaryText(job) || "",
+      date: recordedDate(job.postedAt || job.posted || job.seenAt),
+      badge: score != null ? String(score) : priorityLetter(job),
+      score: score,
+      summary: summary,
+      chips: chips.slice(0, 8),
+      why: why,
+      gaps: gaps,
+    };
   }
 
   function validateFeed(data) {
@@ -539,6 +700,7 @@
     whereLine: whereLine,
     sourceLabel: sourceLabel,
     detailFields: detailFields,
+    cardModel: cardModel,
     validateFeed: validateFeed,
     clone: clone,
   };

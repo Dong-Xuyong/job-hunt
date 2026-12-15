@@ -252,27 +252,81 @@
     var open = salaryFor === job.id && !!SJ.salaryText(job);
     if (open) {
       return (
-        '<button type="button" class="salary is-open" data-salary aria-expanded="true">Salary · ' +
+        '<button type="button" class="salary is-open" data-salary aria-expanded="true">💰 ' +
         escapeHtml(SJ.salaryText(job)) +
         "</button>"
       );
     }
-    return '<button type="button" class="salary" data-salary aria-expanded="false">Salary · tap to show</button>';
+    return '<button type="button" class="salary" data-salary aria-expanded="false">💰 Salary · tap to show</button>';
+  }
+
+  function bulletBlock(title, items, klass) {
+    if (!items || !items.length) return "";
+    return (
+      '<section class="fit-block ' +
+      klass +
+      '"><h3>' +
+      title +
+      "</h3><ul>" +
+      items
+        .map(function (item) {
+          return "<li>" + escapeHtml(item) + "</li>";
+        })
+        .join("") +
+      "</ul></section>"
+    );
   }
 
   function cardHtml(job) {
-    var where = SJ.whereLine(job);
-    var summary = SJ.fitSummary(job.fitNote, 140);
+    var card = SJ.cardModel(job);
+    var badge = "";
+    if (card.badge) {
+      var bar = "";
+      if (typeof card.score === "number") {
+        var width = Math.max(0, Math.min(100, card.score));
+        bar =
+          '<span class="fit-bar" role="img" aria-label="Fit ' +
+          escapeHtml(String(width)) +
+          ' out of 100"><span style="width:' +
+          width +
+          '%"></span></span>';
+      }
+      badge =
+        '<div class="fit-mark"><span class="fit-badge">🎯 ' +
+        escapeHtml(card.badge) +
+        "</span>" +
+        bar +
+        "</div>";
+    }
+    var facts = "";
+    if (card.company) facts += "<li>🏢 " + escapeHtml(card.company) + "</li>";
+    if (card.where) facts += "<li>📍 " + escapeHtml(card.where) + "</li>";
+    if (card.salary) facts += "<li>" + salaryHtml(job) + "</li>";
+    if (card.date) facts += "<li>📅 " + escapeHtml(card.date) + "</li>";
+    var chips = "";
+    if (card.chips.length) {
+      chips =
+        '<ul class="stack" aria-label="Skills">' +
+        card.chips
+          .map(function (chip) {
+            return '<li class="' + (chip.profile ? "is-profile" : "") + '">' + escapeHtml(chip.label) + "</li>";
+          })
+          .join("") +
+        "</ul>";
+    }
     return (
       '<article class="role dx-card" data-id="' +
       escapeHtml(job.id) +
-      '"><h2>' +
-      escapeHtml(SJ.shownText(job.title) || job.title || "") +
+      '"><div class="role-head"><h2>' +
+      escapeHtml(card.title || job.title || "") +
       "</h2>" +
-      (SJ.shownText(job.company) ? '<p class="company">' + escapeHtml(SJ.shownText(job.company)) + "</p>" : "") +
-      (where ? '<p class="where">' + escapeHtml(where) + "</p>" : "") +
-      (summary ? '<p class="fit-note">' + escapeHtml(summary) + "</p>" : "") +
-      salaryHtml(job) +
+      badge +
+      "</div>" +
+      (facts ? '<ul class="facts">' + facts + "</ul>" : "") +
+      (card.summary ? '<p class="fit-note">' + escapeHtml(card.summary) + "</p>" : "") +
+      chips +
+      bulletBlock("✅ Why it fits you", card.why, "is-why") +
+      bulletBlock("⚠️ Gaps", card.gaps, "is-gaps") +
       '<button type="button" class="details-btn" data-details>Details</button></article>'
     );
   }
@@ -357,7 +411,9 @@
       escapeHtml(SJ.shownText(job.title) || job.title || "Details") +
       "</h2>";
     if (SJ.shownText(job.company)) html += '<p class="company">' + escapeHtml(SJ.shownText(job.company)) + "</p>";
+    var card = SJ.cardModel(job);
     if (fields.where) html += '<p class="where">' + escapeHtml(fields.where) + "</p>";
+    if (card.date) html += '<p class="card-line">📅 ' + escapeHtml(card.date) + "</p>";
     if (fields.fitNote) html += '<p class="fit-note-full">' + escapeHtml(fields.fitNote) + "</p>";
     if (typeof fields.fitScore === "number") html += '<p class="card-line">Fit ' + escapeHtml(String(fields.fitScore)) + "%</p>";
     if (fields.stack && fields.stack.length) {
