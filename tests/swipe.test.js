@@ -223,4 +223,88 @@ assert.strictEqual(boardHtml.indexOf("dx-home"), -1);
 assert.ok(boardCss.indexOf(".dx-title-link") !== -1);
 assert.ok(boardCss.indexOf("min-height: 44px") !== -1);
 
+var keyrus = SJ.cardModel({
+  title: "AI Engineer",
+  company: "Keyrus Portugal",
+  place: "Remote",
+  mode: "Remote",
+  locationLabel: "Portugal · Remote",
+  stack: [],
+  fitScore: 60,
+  fitNote: "Portugal remote, with Lisbon/Madrid visits. Recorded 9 Nov 2026 with fit 6/10. Start Jan 2027. The agent noted it is consultative and likely wants prior client delivery. No pack yet.",
+  salary: null,
+  seenAt: "2026-11-09",
+});
+assert.strictEqual(keyrus.badge, "60");
+assert.strictEqual(keyrus.score, 60);
+assert.strictEqual(keyrus.company, "Keyrus Portugal");
+assert.strictEqual(keyrus.where, "Portugal · Remote");
+assert.strictEqual(keyrus.salary, "");
+assert.strictEqual(keyrus.date, "9 Nov 2026");
+assert.strictEqual(keyrus.chips.length, 0);
+assert.strictEqual(keyrus.why.length, 0);
+assert.strictEqual(keyrus.gaps.length, 0);
+assert.ok(keyrus.summary.indexOf("Lisbon/Madrid") !== -1);
+assert.ok(keyrus.summary.indexOf("not recorded") === -1);
+
+var rich = SJ.cardModel({
+  title: "Applied AI Engineer",
+  company: "Example Labs",
+  locationLabel: "Lisbon / Porto · Hybrid",
+  mode: "Hybrid",
+  stack: ["LangChain", "RAG", "Python", "AWS", "Vector databases", "not recorded"],
+  fitScore: 70,
+  priority: "A",
+  salary: { label: "€35–45k" },
+  seenAt: "2026-12-14",
+  fitNote:
+    "Lisbon hybrid role recorded with a prepared pack.\n" +
+    "RAG and agent workflows match a hybrid RAG pipeline.\n" +
+    "Gaps: production LangGraph, two years of employed Python, extra item.",
+});
+assert.strictEqual(rich.badge, "70");
+assert.strictEqual(rich.salary, "€35–45k");
+assert.strictEqual(rich.date, "14 Dec 2026");
+assert.strictEqual(rich.summary, "Lisbon hybrid role recorded with a prepared pack.");
+assert.deepStrictEqual(rich.why, ["RAG and agent workflows match a hybrid RAG pipeline."]);
+assert.deepStrictEqual(rich.gaps, ["production LangGraph", "two years of employed Python"]);
+assert.ok(rich.summary.indexOf("Gaps:") === -1);
+var rag = rich.chips.filter(function (chip) { return chip.label === "RAG"; })[0];
+var chain = rich.chips.filter(function (chip) { return chip.label === "LangChain"; })[0];
+assert.strictEqual(rag.profile, true);
+assert.strictEqual(chain.profile, false);
+assert.ok(rich.chips.every(function (chip) { return chip.label !== "not recorded"; }));
+
+var sparse = SJ.cardModel({
+  title: "Senior GenAI Platform Engineer",
+  company: "Pleo",
+  locationLabel: "United Kingdom · Denmark · Portugal · Spain",
+  stack: [],
+  fitScore: null,
+  salary: null,
+  seenAt: "2026-07-23",
+  fitNote: "Priority A on the 23 Jul 2026 shortlist. Portugal listed.",
+});
+assert.strictEqual(sparse.badge, "A");
+assert.strictEqual(sparse.score, null);
+assert.strictEqual(sparse.salary, "");
+assert.strictEqual(sparse.date, "23 Jul 2026");
+assert.ok(sparse.summary.indexOf("Portugal listed") !== -1);
+assert.strictEqual(sparse.chips.filter(function (chip) { return chip.label === "GenAI"; }).length, 1);
+assert.strictEqual(sparse.chips[0].profile, true);
+
+var blankNote = SJ.cardModel({
+  title: "AI Engineer",
+  fitNote: "Priority A on the 23 Jul 2026 shortlist. No fit note was recorded on that scan.",
+  stack: [],
+});
+assert.strictEqual(blankNote.badge, "A");
+assert.ok(blankNote.summary.indexOf("No fit note") === -1);
+assert.ok(blankNote.summary.indexOf("Priority A") !== -1);
+assert.strictEqual(SJ.cardModel({ title: "RAG Engineer ragtime" }).chips.some(function (chip) {
+  return chip.label === "RAG";
+}), true);
+assert.strictEqual(SJ.cardModel({ title: "ragtime only" }).chips.length, 0);
+assert.strictEqual(SJ.cardModel({ fitNote: "Gap recorded: no measured eval metrics yet, and the posting asks 1-3 years." }).gaps.length, 2);
+
 console.log("swipe.test.js: ok (" + feed.jobs.length + " public roles)");
