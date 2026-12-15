@@ -100,6 +100,33 @@ body.dx {
   color: var(--dx-accent, var(--dx-primary));
 }
 
+.dx-header .dx-title {
+  overflow: visible;
+}
+
+.dx-title-link {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 4px;
+  border-radius: 8px;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+
+.dx-title-link:hover {
+  color: inherit;
+}
+
+.dx-title-link:focus-visible {
+  outline: 2px solid var(--dx-accent, #1d4ed8);
+  outline-offset: 2px;
+}
+
 main.dx-main {
   display: flex;
   flex-direction: column;

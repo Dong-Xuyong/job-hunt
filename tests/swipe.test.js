@@ -122,4 +122,105 @@ assert.strictEqual(SJ.safeHttpUrl("javascript:alert(1)"), null);
 assert.strictEqual(SJ.salaryText({ salary: null }), null);
 assert.strictEqual(SJ.salaryText({ salary: { label: "€35–45k" } }), "€35–45k");
 
+assert.strictEqual(SJ.shownText(null), "");
+assert.strictEqual(SJ.shownText("  "), "");
+assert.strictEqual(SJ.shownText("not recorded"), "");
+assert.strictEqual(SJ.shownText("Location not recorded"), "");
+assert.strictEqual(SJ.shownText("No fit note was recorded."), "");
+assert.strictEqual(SJ.fitSummary("Priority A.", 140), "Priority A.");
+assert.strictEqual(SJ.fitSummary("not recorded", 140), "");
+var words = [];
+for (var n = 0; n < 80; n++) words.push("alpha");
+var summary = SJ.fitSummary(words.join(" "), 140);
+assert.ok(summary.length <= 140, summary);
+assert.strictEqual(summary.slice(-1), "…");
+assert.strictEqual(SJ.whereLine({ place: "Lisbon / Porto", mode: "Hybrid" }), "Lisbon / Porto · Hybrid");
+assert.strictEqual(SJ.whereLine({ place: "Remote", mode: "Remote" }), "Remote");
+assert.strictEqual(SJ.whereLine({ locationLabel: "Location not recorded", mode: null }), "");
+assert.strictEqual(SJ.whereLine({ locationLabel: "Barcelona", mode: "Hybrid" }), "Barcelona · Hybrid");
+assert.strictEqual(
+  SJ.whereLine({ locationLabel: "Remote Europe incl. Portugal", mode: "Remote" }),
+  "Remote Europe incl. Portugal"
+);
+var hiddenFields = SJ.detailFields({
+  locationLabel: "Location not recorded",
+  stack: [],
+  growth: null,
+  size: "",
+  fitNote: "Priority A on the shortlist.",
+  fitScore: null,
+  salary: null,
+  source: "Ashby",
+  url: "https://example.com/a",
+  pipelineStage: "",
+});
+assert.strictEqual(hiddenFields.where, undefined);
+assert.strictEqual(hiddenFields.stack, undefined);
+assert.strictEqual(hiddenFields.growth, undefined);
+assert.strictEqual(hiddenFields.size, undefined);
+assert.strictEqual(hiddenFields.pipeline, undefined);
+assert.strictEqual(hiddenFields.salary, undefined);
+assert.strictEqual(hiddenFields.fitScore, undefined);
+assert.strictEqual(hiddenFields.fitNote, "Priority A on the shortlist.");
+assert.strictEqual(hiddenFields.source, "Ashby");
+assert.strictEqual(hiddenFields.url, "https://example.com/a");
+assert.deepStrictEqual(SJ.detailFields(null), {});
+var rich = SJ.detailFields({
+  stack: ["Azure", "", "not recorded"],
+  growth: "Associate track",
+  size: "50–200",
+  pipelineStage: "Screen",
+  salary: { label: "€35–45k" },
+  fitScore: 80,
+  url: "javascript:alert(1)",
+  source: "X",
+});
+assert.deepStrictEqual(rich.stack, ["Azure"]);
+assert.strictEqual(rich.growth, "Associate track");
+assert.strictEqual(rich.size, "50–200");
+assert.strictEqual(rich.pipeline, "Screen");
+assert.strictEqual(rich.salary, "€35–45k");
+assert.strictEqual(rich.fitScore, 80);
+assert.strictEqual(rich.url, undefined);
+assert.strictEqual(SJ.sourceLabel({ source: "Ashby", seenAt: "2026-12-14" }, "2026-12-14"), "Ashby · today");
+assert.strictEqual(SJ.sourceLabel({ source: "not recorded", seenAt: "2026-12-14" }, "2026-12-14"), "");
+
+function readText(rel) {
+  return fs.readFileSync(path.join(root, rel), "utf8");
+}
+var swipeHtml = readText("swipe/index.html");
+var boardHtml = readText("index.html");
+var appSrc = readText("swipe/app.js");
+var swipeCss = readText("swipe/styles.css");
+var boardCss = readText("styles.css");
+assert.ok(swipeHtml.indexOf('href="https://dong-xuyong.github.io/"') !== -1);
+assert.ok(swipeHtml.indexOf('aria-label="Back to apps hub"') !== -1);
+assert.ok(swipeHtml.indexOf(">Jobs</a>") !== -1);
+assert.strictEqual(swipeHtml.indexOf("dx-home"), -1);
+assert.strictEqual(swipeHtml.indexOf("goal-ring"), -1);
+assert.strictEqual(swipeHtml.indexOf("data-tab"), -1);
+assert.strictEqual(swipeHtml.indexOf('data-action="applied"'), -1);
+assert.ok(swipeHtml.indexOf('data-action="skip"') !== -1);
+assert.ok(swipeHtml.indexOf('data-action="save"') !== -1);
+assert.ok(swipeHtml.indexOf('id="fullscreen-btn"') !== -1);
+assert.ok(swipeHtml.indexOf('aria-label="Full screen"') !== -1);
+assert.ok(appSrc.indexOf("Salary · tap to show") !== -1);
+assert.ok(appSrc.indexOf("requestFullscreen") !== -1);
+assert.ok(appSrc.indexOf("jobs-fullscreen") !== -1);
+assert.ok(appSrc.indexOf('act("applied")') !== -1);
+assert.strictEqual(appSrc.toLowerCase().indexOf("not recorded"), -1);
+assert.ok(appSrc.indexOf('STATE_PATH = "jobs-swipe/state"') !== -1);
+assert.ok(appSrc.indexOf('FEED_PATH = "jobs-swipe/latest"') !== -1);
+assert.ok(appSrc.indexOf("GhSync.sync(STATE_PATH") !== -1);
+assert.ok(swipeCss.indexOf("jobs-fullscreen") !== -1);
+assert.ok(swipeCss.indexOf("100dvh") !== -1);
+assert.ok(swipeCss.indexOf(".dx-title-link") !== -1);
+assert.ok(swipeCss.indexOf("min-height: 52px") !== -1);
+assert.ok(boardHtml.indexOf('href="https://dong-xuyong.github.io/"') !== -1);
+assert.ok(boardHtml.indexOf('aria-label="Back to apps hub"') !== -1);
+assert.ok(boardHtml.indexOf(">Shortlist</a>") !== -1);
+assert.strictEqual(boardHtml.indexOf("dx-home"), -1);
+assert.ok(boardCss.indexOf(".dx-title-link") !== -1);
+assert.ok(boardCss.indexOf("min-height: 44px") !== -1);
+
 console.log("swipe.test.js: ok (" + feed.jobs.length + " public roles)");

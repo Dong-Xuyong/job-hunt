@@ -1,5 +1,5 @@
 /**
- * Swipe Jobs — phone deck. Reads swipe/data/latest.json, and, when the
+ * Jobs — full-screen deck. Reads swipe/data/latest.json, and, when the
  * shared GitHub token is already in this browser, the private feed and
  * state in Dong-Xuyong/progress-sync via dong-ui/gh-sync.js.
  */
@@ -18,11 +18,15 @@
   var state = SJ.emptyState();
   var base = null;
   var filters = { stack: "any", size: "any", growth: "any" };
-  var tab = "today";
   var salaryFor = null;
+  var detailsFor = null;
+  var focusMenu = null;
+  var focusDetails = null;
   var syncing = false;
   var syncQueued = false;
   var drag = null;
+  var animating = false;
+  var browserFullscreen = false;
 
   var els = {};
 
@@ -69,7 +73,13 @@
   }
 
   function setStatus(text) {
-    if (els.status) els.status.textContent = text || "";
+    var value = text || "";
+    if (els.status) els.status.textContent = value;
+    if (els.menuSync) els.menuSync.textContent = value;
+  }
+
+  function announce(text) {
+    if (els.live) els.live.textContent = text || "";
   }
 
   function goal() {
@@ -80,36 +90,114 @@
     return SJ.todayCount(state, today());
   }
 
-  function paintProgress() {
-    var done = count();
-    var target = goal();
-    var capped = Math.min(done, target);
-    var pct = target ? Math.round((capped / target) * 100) : 0;
-    var extra = Math.max(0, done - target);
-    els.progressText.textContent = "Today · " + done + " / " + target;
-    els.progressFill.style.width = pct + "%";
-    els.progressBar.setAttribute("aria-valuemax", String(target));
-    els.progressBar.setAttribute("aria-valuenow", String(capped));
-    els.goalCount.textContent = done + "/" + target;
-    els.goalRing.setAttribute(
-      "aria-label",
-      done + " of " + target + " roles reviewed today"
-    );
-    var length = 289.027;
-    var offset = length * (1 - capped / target);
-    els.goalValue.style.strokeDashoffset = String(offset);
-    els.goalRing.classList.toggle("is-complete", done >= target);
-    if (extra > 0) {
-      els.goalExtra.hidden = false;
-      els.goalExtra.textContent = "+" + extra;
-    } else {
-      els.goalExtra.hidden = true;
-      els.goalExtra.textContent = "";
+  function reducedMotion() {
+    return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+
+  function setInert(el, on) {
+    if (!el) return;
+    try {
+      el.inert = !!on;
+    } catch (err) {
+      /* inert is optional */
     }
   }
 
+  function restore(el, fallback) {
+    if (el && el !== document.body && typeof el.focus === "function" && document.contains(el)) el.focus();
+    else if (fallback && typeof fallback.focus === "function") fallback.focus();
+  }
+
+  function syncInert() {
+    var menuOpen = els.menu && !els.menu.hidden;
+    var detailsOpen = els.details && !els.details.hidden;
+    setInert(els.app, menuOpen || detailsOpen);
+    var panel = els.menu ? els.menu.querySelector(".sheet-panel") : null;
+    setInert(panel, !!(menuOpen && detailsOpen));
+  }
+
+  function paintCounter() {
+    var done = count();
+    var target = goal();
+    els.goalCount.textContent = done + "/" + target;
+    els.goalCount.setAttribute("aria-label", done + " of " + target + " roles reviewed today");
+  }
+
+  function paintFullscreenButton() {
+    var on = document.documentElement.classList.contains("jobs-fullscreen");
+    if (!els.fullscreen) return;
+    var label = on ? "Exit full screen" : "Full screen";
+    els.fullscreen.setAttribute("aria-pressed", on ? "true" : "false");
+    els.fullscreen.setAttribute("aria-label", label);
+    els.fullscreen.textContent = label;
+  }
+
+  function fullscreenNode() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+
+  function requestBrowserFullscreen() {
+    var el = document.documentElement;
+    if (!el || fullscreenNode()) return;
+    var req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (typeof req !== "function") return;
+    try {
+      var pending = req.call(el);
+      if (pending && typeof pending.catch === "function") pending.catch(function () {});
+    } catch (err) {
+      /* iOS and other browsers without the Fullscreen API */
+    }
+  }
+
+  function exitBrowserFullscreen() {
+    if (!fullscreenNode()) return;
+    var exit = document.exitFullscreen || document.webkitExitFullscreen;
+    if (typeof exit !== "function") return;
+    try {
+      var pending = exit.call(document);
+      if (pending && typeof pending.catch === "function") pending.catch(function () {});
+    } catch (err) {
+      /* already left fullscreen */
+    }
+  }
+
+  function setFullscreen(on) {
+    var next = !!on;
+    if (next) {
+      closeMenu({ silent: true });
+      closeDetails({ silent: true });
+    }
+    document.documentElement.classList.toggle("jobs-fullscreen", next);
+    if (next) requestBrowserFullscreen();
+    else exitBrowserFullscreen();
+    paintFullscreenButton();
+    if (next && els.fullscreen) els.fullscreen.focus();
+  }
+
+  function onFullscreenChange() {
+    var active = fullscreenNode();
+    if (active) {
+      browserFullscreen = true;
+      if (!document.documentElement.classList.contains("jobs-fullscreen")) {
+        document.documentElement.classList.add("jobs-fullscreen");
+        paintFullscreenButton();
+      }
+      return;
+    }
+    // A rejected requestFullscreen (iOS) must not drop the full-viewport layout.
+    if (!browserFullscreen) return;
+    browserFullscreen = false;
+    if (!document.documentElement.classList.contains("jobs-fullscreen")) return;
+    document.documentElement.classList.remove("jobs-fullscreen");
+    paintFullscreenButton();
+  }
+
   function chipRow(facet, label) {
-    var options = SJ.facetOptions(feed.jobs, facet);
+    var options = SJ.facetOptions(feed.jobs, facet).filter(function (option) {
+      if (option.id === "any") return true;
+      return !!SJ.shownText(option.label);
+    });
+    if (options.length <= 1) return "";
     var buttons = options
       .map(function (option) {
         var pressed = filters[facet] === option.id;
@@ -140,148 +228,170 @@
   }
 
   function paintFilters() {
-    els.filters.innerHTML =
-      chipRow("stack", "Stack") + chipRow("size", "Size") + chipRow("growth", "Growth");
+    var html = chipRow("stack", "Stack") + chipRow("size", "Size") + chipRow("growth", "Growth");
+    els.filters.innerHTML = html ? "<h3>Filters</h3>" + html : "";
   }
 
-  function paintTabs() {
-    document.querySelectorAll("[data-tab]").forEach(function (button) {
-      var on = button.getAttribute("data-tab") === tab;
-      button.classList.toggle("is-active", on);
-      button.setAttribute("aria-pressed", on ? "true" : "false");
-      if (on) button.setAttribute("aria-current", "page");
-      else button.removeAttribute("aria-current");
-    });
-  }
-
-  function sourceLine(job) {
-    var age = SJ.ageLabel(job.seenAt, today());
-    var source = job.source || "Source not recorded";
-    return age ? source + " · " + age : source;
-  }
-
-  function stackHtml(job) {
-    var chips = Array.isArray(job.stack) ? job.stack.filter(Boolean) : [];
-    if (!chips.length && !job.growth && !job.size) {
-      return '<p class="card-line">Stack, growth, and size: not recorded</p>';
+  function jobById(id) {
+    var jobs = feed && feed.jobs ? feed.jobs : [];
+    for (var i = 0; i < jobs.length; i++) {
+      if (String(jobs[i].id) === String(id)) return jobs[i];
     }
-    var html = "";
-    if (!chips.length) html += '<p class="card-line">Stack: not recorded</p>';
-    else {
+    return null;
+  }
+
+  function appliedRecord(id) {
+    var list = state.applied || [];
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i].id) === String(id)) return list[i];
+    }
+    return null;
+  }
+
+  function salaryHtml(job) {
+    var open = salaryFor === job.id && !!SJ.salaryText(job);
+    if (open) {
+      return (
+        '<button type="button" class="salary is-open" data-salary aria-expanded="true">Salary · ' +
+        escapeHtml(SJ.salaryText(job)) +
+        "</button>"
+      );
+    }
+    return '<button type="button" class="salary" data-salary aria-expanded="false">Salary · tap to show</button>';
+  }
+
+  function cardHtml(job) {
+    var where = SJ.whereLine(job);
+    var summary = SJ.fitSummary(job.fitNote, 140);
+    return (
+      '<article class="role dx-card" data-id="' +
+      escapeHtml(job.id) +
+      '"><h2>' +
+      escapeHtml(SJ.shownText(job.title) || job.title || "") +
+      "</h2>" +
+      (SJ.shownText(job.company) ? '<p class="company">' + escapeHtml(SJ.shownText(job.company)) + "</p>" : "") +
+      (where ? '<p class="where">' + escapeHtml(where) + "</p>" : "") +
+      (summary ? '<p class="fit-note">' + escapeHtml(summary) + "</p>" : "") +
+      salaryHtml(job) +
+      '<button type="button" class="details-btn" data-details>Details</button></article>'
+    );
+  }
+
+  function statusHtml(job, record) {
+    if (!record || !record.status) return "";
+    var when = SJ.shownText(record.appliedOn);
+    var meta = when ? '<p class="applied-meta">Applied ' + escapeHtml(when) + "</p>" : "";
+    return (
+      meta +
+      '<label class="status-field">Status<select data-status="' +
+      escapeHtml(job.id) +
+      '">' +
+      SJ.STATUSES.map(function (name) {
+        return (
+          '<option value="' +
+          name +
+          '"' +
+          (record.status === name ? " selected" : "") +
+          ">" +
+          name +
+          "</option>"
+        );
+      }).join("") +
+      "</select></label>"
+    );
+  }
+
+  function listHtml(rows, withStatus) {
+    if (!rows.length) return '<p class="list-empty">None yet.</p>';
+    return rows
+      .map(function (row) {
+        var where = SJ.whereLine(row.job);
+        var meta = SJ.shownText(row.job.company);
+        if (where) meta = meta ? meta + " · " + where : where;
+        return (
+          '<div class="list-item"><button type="button" class="list-open" data-open="' +
+          escapeHtml(row.job.id) +
+          '"><strong>' +
+          escapeHtml(SJ.shownText(row.job.title) || row.job.title || "") +
+          "</strong>" +
+          (meta ? "<span>" + escapeHtml(meta) + "</span>" : "") +
+          "</button>" +
+          (withStatus ? statusHtml(row.job, row.record) : "") +
+          "</div>"
+        );
+      })
+      .join("");
+  }
+
+  function paintLists() {
+    var saved = SJ.jobsByIds(feed.jobs, state.saved).filter(function (row) {
+      return SJ.matchesFilters(row.job, filters);
+    });
+    var applied = SJ.jobsByIds(feed.jobs, state.applied).filter(function (row) {
+      return SJ.matchesFilters(row.job, filters);
+    });
+    els.savedList.innerHTML = listHtml(saved, false);
+    els.appliedList.innerHTML = listHtml(applied, true);
+  }
+
+  function sourceHtml(job) {
+    var fields = SJ.detailFields(job);
+    var label = SJ.sourceLabel(job, today());
+    if (!label && !fields.url) return "";
+    var text = label || "Open role";
+    if (!fields.url) return '<p class="source">' + escapeHtml(text) + "</p>";
+    return (
+      '<p class="source"><a href="' +
+      escapeHtml(fields.url) +
+      '" target="_blank" rel="noopener noreferrer">' +
+      escapeHtml(text) +
+      "</a></p>"
+    );
+  }
+
+  function detailsHtml(job) {
+    if (!job) return '<h2 id="details-title">Details</h2><p class="fine">This role is no longer in the feed.</p>';
+    var fields = SJ.detailFields(job);
+    var html =
+      '<h2 id="details-title">' +
+      escapeHtml(SJ.shownText(job.title) || job.title || "Details") +
+      "</h2>";
+    if (SJ.shownText(job.company)) html += '<p class="company">' + escapeHtml(SJ.shownText(job.company)) + "</p>";
+    if (fields.where) html += '<p class="where">' + escapeHtml(fields.where) + "</p>";
+    if (fields.fitNote) html += '<p class="fit-note-full">' + escapeHtml(fields.fitNote) + "</p>";
+    if (typeof fields.fitScore === "number") html += '<p class="card-line">Fit ' + escapeHtml(String(fields.fitScore)) + "%</p>";
+    if (fields.stack && fields.stack.length) {
       html +=
         '<ul class="stack" aria-label="Tech stack">' +
-        chips
+        fields.stack
           .map(function (chip) {
             return "<li>" + escapeHtml(chip) + "</li>";
           })
           .join("") +
         "</ul>";
     }
-    html += '<p class="card-line">Growth: ' + escapeHtml(job.growth || "not recorded") + "</p>";
-    html += '<p class="card-line">Size: ' + escapeHtml(job.size || "not recorded") + "</p>";
+    if (fields.growth) html += '<p class="card-line">Growth · ' + escapeHtml(fields.growth) + "</p>";
+    if (fields.size) html += '<p class="card-line">Size · ' + escapeHtml(fields.size) + "</p>";
+    if (fields.salary) html += '<p class="card-line">Salary · ' + escapeHtml(fields.salary) + "</p>";
+    if (fields.pipeline) html += '<p class="card-line">Pipeline · ' + escapeHtml(fields.pipeline) + "</p>";
+    html += sourceHtml(job);
+    html += statusHtml(job, appliedRecord(job.id));
     return html;
   }
 
-  function salaryHtml(job, open) {
-    if (!open) {
-      return (
-        '<button type="button" class="salary" data-salary aria-expanded="false">Salary ▸ tap to show</button>'
-      );
-    }
-    var text = SJ.salaryText(job);
-    return (
-      '<button type="button" class="salary is-open" data-salary aria-expanded="true">Salary ▾ ' +
-      escapeHtml(text || "Not listed") +
-      "</button>"
-    );
+  function paintDetails() {
+    if (!els.details || els.details.hidden) return;
+    els.detailsBody.innerHTML = detailsHtml(jobById(detailsFor));
   }
 
-  function linkHtml(job) {
-    var href = SJ.safeHttpUrl(job.url);
-    var label = sourceLine(job);
-    if (!href) return '<p class="source">' + escapeHtml(label) + "</p>";
-    return (
-      '<p class="source"><a href="' +
-      escapeHtml(href) +
-      '" target="_blank" rel="noopener noreferrer">' +
-      escapeHtml(label) +
-      "</a></p>"
-    );
-  }
-
-  function pipelineHtml(job) {
-    if (!job.pipelineStage) return "";
-    return (
-      '<p class="pipeline">Career pipeline: ' + escapeHtml(job.pipelineStage) + "</p>"
-    );
-  }
-
-  function cardHtml(job, record) {
-    var score =
-      typeof job.fitScore === "number" ? "Fit " + job.fitScore + "%" : "Fit not scored";
-    var status = "";
-    if (record && record.status) {
-      var when = record.appliedOn ? "Applied " + record.appliedOn : "Date applied not recorded";
-      status =
-        '<p class="applied-meta">' +
-        escapeHtml(when) +
-        "</p>" +
-        '<label class="status-field">Status' +
-        '<select data-status="' +
-        escapeHtml(job.id) +
-        '">' +
-        SJ.STATUSES.map(function (name) {
-          return (
-            '<option value="' +
-            name +
-            '"' +
-            (record.status === name ? " selected" : "") +
-            ">" +
-            name +
-            "</option>"
-          );
-        }).join("") +
-        "</select></label>";
-    }
-    return (
-      '<article class="role dx-card" data-id="' +
-      escapeHtml(job.id) +
-      '">' +
-      "<h2>" +
-      escapeHtml(job.title) +
-      "</h2>" +
-      '<p class="company">' +
-      escapeHtml(job.company) +
-      "</p>" +
-      '<p class="where">' +
-      escapeHtml(job.locationLabel || "Location not recorded") +
-      "</p>" +
-      stackHtml(job) +
-      '<p class="fit"><strong>' +
-      escapeHtml(score) +
-      "</strong></p>" +
-      '<p class="fit-note">' +
-      escapeHtml(job.fitNote || "No fit note was recorded.") +
-      "</p>" +
-      pipelineHtml(job) +
-      salaryHtml(job, salaryFor === job.id) +
-      linkHtml(job) +
-      status +
-      "</article>"
-    );
-  }
-
-  function paintBanner() {
-    if (!feed) return;
+  function paintNote() {
+    if (!feed || !els.note) return;
     if (feed.coverage === "shortlist+career") {
-      els.banner.textContent =
-        "Private feed loaded from progress-sync. Saved and Applied sync with jobs-swipe/state.json when GitHub is connected.";
+      els.note.textContent = "Private feed loaded. Saved and Applied sync when GitHub is connected.";
       return;
     }
-    els.banner.textContent =
-      "Showing the 23 Jul 2026 public shortlist (" +
-      feed.jobs.length +
-      " roles). Connect GitHub to load career-pipeline roles and to sync Saved and Applied.";
+    els.note.textContent =
+      "Public shortlist (" + feed.jobs.length + " roles). Connect GitHub to sync Saved and Applied.";
   }
 
   function paintConnect() {
@@ -290,6 +400,7 @@
   }
 
   function currentDeck() {
+    if (!feed) return [];
     return SJ.deckJobs(feed.jobs, state, filters);
   }
 
@@ -300,70 +411,95 @@
     els.gateTitle.textContent = "Daily goal complete. " + target + "/" + target + ".";
   }
 
-  function paint() {
-    if (!feed) return;
-    paintProgress();
-    paintFilters();
-    paintTabs();
-    paintBanner();
-    paintConnect();
-    var gated = tab === "today" && SJ.shouldGate(state, today(), goal());
+  function paintDeck() {
+    var gated = SJ.shouldGate(state, today(), goal());
     paintGate(gated);
-    els.actions.hidden = tab !== "today" || gated;
-    els.hint.hidden = tab !== "today" || gated;
-
-    if (tab === "saved") {
-      var saved = SJ.jobsByIds(feed.jobs, state.saved).filter(function (row) {
-        return SJ.matchesFilters(row.job, filters);
-      });
-      els.deck.innerHTML = saved.length
-        ? saved
-            .map(function (row) {
-              return cardHtml(row.job, null);
-            })
-            .join("")
-        : '<p class="empty dx-card">No saved roles for these filters. Save is the shortlist for your coaches.</p>';
-      return;
-    }
-
-    if (tab === "applied") {
-      var applied = SJ.jobsByIds(feed.jobs, state.applied).filter(function (row) {
-        return SJ.matchesFilters(row.job, filters);
-      });
-      els.deck.innerHTML = applied.length
-        ? applied
-            .map(function (row) {
-              return cardHtml(row.job, row.record);
-            })
-            .join("")
-        : '<p class="empty dx-card">No applications yet. Applied only updates your tracker. It does not submit an application.</p>';
-      return;
-    }
-
     if (gated) {
       els.deck.innerHTML = "";
+      els.actions.hidden = true;
       return;
     }
     var deck = currentDeck();
     if (!deck.length) {
-      els.deck.innerHTML =
-        '<p class="empty dx-card">No roles left in this feed for these filters. Saved and Applied are on the other tabs.</p>';
+      els.deck.innerHTML = '<p class="empty">No roles left for these filters.</p>';
       els.actions.hidden = true;
       return;
     }
-    els.deck.innerHTML = cardHtml(deck[0], null);
+    els.actions.hidden = false;
+    els.deck.innerHTML = cardHtml(deck[0]);
+  }
+
+  function paint() {
+    if (!feed) return;
+    paintCounter();
+    paintFullscreenButton();
+    paintConnect();
+    paintNote();
+    paintFilters();
+    paintLists();
+    paintDeck();
+    paintDetails();
+  }
+
+  function openMenu() {
+    focusMenu = document.activeElement;
+    els.menu.hidden = false;
+    els.menuBtn.setAttribute("aria-expanded", "true");
+    syncInert();
+    paintFilters();
+    paintLists();
+    var close = els.menu.querySelector(".sheet-close");
+    if (close) close.focus();
+  }
+
+  function closeMenu(opts) {
+    opts = opts || {};
+    var wasOpen = els.menu && !els.menu.hidden;
+    if (els.menu) els.menu.hidden = true;
+    if (els.menuBtn) els.menuBtn.setAttribute("aria-expanded", "false");
+    syncInert();
+    if (wasOpen && !opts.silent) restore(focusMenu, els.menuBtn);
+    focusMenu = null;
+  }
+
+  function openDetails(id, opener) {
+    detailsFor = id;
+    focusDetails = opener || document.activeElement;
+    els.details.hidden = false;
+    paintDetails();
+    syncInert();
+    var close = els.details.querySelector(".sheet-close");
+    if (close) close.focus();
+  }
+
+  function closeDetails(opts) {
+    opts = opts || {};
+    var wasOpen = els.details && !els.details.hidden;
+    detailsFor = null;
+    if (els.details) els.details.hidden = true;
+    syncInert();
+    if (wasOpen && !opts.silent) restore(focusDetails, els.menuBtn);
+    focusDetails = null;
   }
 
   function act(action) {
+    if (animating) return;
     var deck = currentDeck();
     if (!deck.length || SJ.shouldGate(state, today(), goal())) return;
     var before = SJ.todayCount(state, today());
     salaryFor = null;
+    closeDetails({ silent: true });
     state = SJ.decide(state, deck[0].id, action, today(), new Date());
     persist();
     var crossed = before < goal() && SJ.todayCount(state, today()) >= goal();
+    if (action === "save") announce("Saved");
+    else if (action === "applied") announce("Marked applied");
+    else announce("Skipped");
     paint();
     if (crossed) {
+      var target = goal();
+      els.celebrate.innerHTML =
+        "<strong>" + target + "/" + target + "</strong><span>Daily goal complete</span>";
       els.celebrate.hidden = false;
       window.setTimeout(function () {
         els.celebrate.hidden = true;
@@ -490,37 +626,90 @@
   }
 
   function bindDrag(event) {
+    if (event.button != null && event.button !== 0) return;
     var card = event.target.closest(".role");
-    if (!card || tab !== "today" || els.gate.hidden === false) return;
+    if (!card || !els.gate.hidden) return;
+    if (!els.menu.hidden || !els.details.hidden) return;
     if (event.target.closest("a, button, select, label")) return;
     drag = {
       id: card.getAttribute("data-id"),
       x: event.clientX,
       y: event.clientY,
+      dx: 0,
+      dy: 0,
       card: card,
     };
-    card.setPointerCapture && card.setPointerCapture(event.pointerId);
+    if (card.setPointerCapture) {
+      try {
+        card.setPointerCapture(event.pointerId);
+      } catch (err) {
+        /* the gesture still tracks the pointer */
+      }
+    }
   }
 
   function moveDrag(event) {
     if (!drag) return;
     var dx = event.clientX - drag.x;
     var dy = event.clientY - drag.y;
-    drag.card.style.transform = "translate(" + dx + "px, " + dy + "px)";
     drag.dx = dx;
     drag.dy = dy;
+    drag.card.classList.remove("is-save", "is-skip", "is-applied");
+    if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
+      drag.card.style.transform = "";
+      return;
+    }
+    if (Math.abs(dy) > Math.abs(dx) && dy < 0) drag.card.classList.add("is-applied");
+    else if (dx > 0) drag.card.classList.add("is-save");
+    else drag.card.classList.add("is-skip");
+    if (reducedMotion()) return;
+    if (event.cancelable) event.preventDefault();
+    var x = Math.max(-140, Math.min(140, dx));
+    var y = Math.max(-140, Math.min(140, dy));
+    var rot = Math.max(-12, Math.min(12, x / 14));
+    drag.card.style.transition = "none";
+    drag.card.style.transform = "translate3d(" + x + "px," + y + "px,0) rotate(" + rot + "deg)";
   }
 
-  function endDrag() {
+  function endDrag(commit) {
     if (!drag) return;
     var dx = drag.dx || 0;
     var dy = drag.dy || 0;
     var card = drag.card;
     drag = null;
-    card.style.transform = "";
-    if (dy < -SWIPE_PX && Math.abs(dy) > Math.abs(dx)) act("applied");
-    else if (dx > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) act("save");
-    else if (dx < -SWIPE_PX && Math.abs(dx) > Math.abs(dy)) act("skip");
+    card.classList.remove("is-save", "is-skip", "is-applied");
+    var action = null;
+    if (commit) {
+      if (dy < -SWIPE_PX && Math.abs(dy) > Math.abs(dx)) action = "applied";
+      else if (dx > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) action = "save";
+      else if (dx < -SWIPE_PX && Math.abs(dx) > Math.abs(dy)) action = "skip";
+    }
+    if (!action) {
+      card.style.transform = "";
+      return;
+    }
+    if (reducedMotion()) {
+      act(action);
+      return;
+    }
+    card.style.transition = "transform 0.18s ease";
+    if (action === "skip") card.style.transform = "translate3d(-120%,0,0) rotate(-14deg)";
+    else if (action === "save") card.style.transform = "translate3d(120%,0,0) rotate(14deg)";
+    else card.style.transform = "translate3d(0,-110%,0)";
+    animating = true;
+    window.setTimeout(function () {
+      animating = false;
+      act(action);
+    }, 170);
+  }
+
+  function onStatusChange(event) {
+    var select = event.target.closest("[data-status]");
+    if (!select) return;
+    state = SJ.setAppliedStatus(state, select.getAttribute("data-status"), select.value, new Date());
+    persist();
+    paint();
+    queueSync();
   }
 
   function bind() {
@@ -531,12 +720,10 @@
       salaryFor = null;
       paint();
     });
-    document.querySelectorAll("[data-tab]").forEach(function (button) {
-      button.addEventListener("click", function () {
-        tab = button.getAttribute("data-tab");
-        salaryFor = null;
-        paint();
-      });
+    els.menu.addEventListener("click", function (event) {
+      var opener = event.target.closest("[data-open]");
+      if (!opener) return;
+      openDetails(opener.getAttribute("data-open"), opener);
     });
     els.actions.addEventListener("click", function (event) {
       var button = event.target.closest("[data-action]");
@@ -547,18 +734,25 @@
       if (event.target.closest("[data-salary]")) {
         var role = event.target.closest(".role");
         var id = role ? role.getAttribute("data-id") : "";
+        var job = jobById(id);
+        if (!job || !SJ.salaryText(job)) return;
         salaryFor = salaryFor === id ? null : id;
         paint();
+        return;
       }
+      var details = event.target.closest("[data-details]");
+      if (!details) return;
+      var card = details.closest(".role");
+      if (!card) return;
+      openDetails(card.getAttribute("data-id"), details);
     });
-    els.deck.addEventListener("change", function (event) {
-      var select = event.target.closest("[data-status]");
-      if (!select) return;
-      state = SJ.setAppliedStatus(state, select.getAttribute("data-status"), select.value, new Date());
-      persist();
-      paint();
-      queueSync();
+    document.addEventListener("click", function (event) {
+      var closer = event.target.closest("[data-close]");
+      if (!closer) return;
+      if (closer.getAttribute("data-close") === "menu") closeMenu();
+      else closeDetails();
     });
+    document.addEventListener("change", onStatusChange);
     els.more.addEventListener("click", function () {
       state = SJ.dismissGate(state, today(), new Date());
       persist();
@@ -567,12 +761,44 @@
     });
     els.connect.addEventListener("click", onConnect);
     els.exportBtn.addEventListener("click", exportState);
+    els.menuBtn.addEventListener("click", function () {
+      if (els.menu.hidden) openMenu();
+      else closeMenu();
+    });
+    els.fullscreen.addEventListener("click", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      setFullscreen(!document.documentElement.classList.contains("jobs-fullscreen"));
+    });
     els.deck.addEventListener("pointerdown", bindDrag);
-    els.deck.addEventListener("pointermove", moveDrag);
-    els.deck.addEventListener("pointerup", endDrag);
-    els.deck.addEventListener("pointercancel", endDrag);
+    els.deck.addEventListener("pointermove", moveDrag, { passive: false });
+    els.deck.addEventListener("pointerup", function () {
+      endDrag(true);
+    });
+    els.deck.addEventListener("pointercancel", function () {
+      endDrag(false);
+    });
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", onFullscreenChange);
     document.addEventListener("keydown", function (event) {
-      if (tab !== "today") return;
+      if (event.key === "Escape") {
+        if (els.details && !els.details.hidden) {
+          event.preventDefault();
+          closeDetails();
+          return;
+        }
+        if (els.menu && !els.menu.hidden) {
+          event.preventDefault();
+          closeMenu();
+          return;
+        }
+        if (document.documentElement.classList.contains("jobs-fullscreen")) {
+          event.preventDefault();
+          setFullscreen(false);
+        }
+        return;
+      }
+      if (!els.menu.hidden || !els.details.hidden) return;
       if (event.target.closest("input, select, textarea")) return;
       if (event.key === "ArrowLeft") act("skip");
       else if (event.key === "ArrowRight") act("save");
@@ -585,28 +811,32 @@
 
   function init() {
     els = {
+      app: $("swipe-app"),
       status: $("sync-status"),
-      progressText: $("progress-text"),
-      progressFill: $("progress-fill"),
-      progressBar: $("progress-bar"),
-      goalRing: $("goal-ring"),
-      goalValue: $("goal-ring-value"),
+      live: $("action-status"),
       goalCount: $("goal-count"),
-      goalExtra: $("goal-extra"),
       filters: $("filters"),
+      savedList: $("saved-list"),
+      appliedList: $("applied-list"),
       deck: $("deck"),
       actions: $("actions"),
-      hint: $("swipe-hint"),
       gate: $("goal-gate"),
       gateTitle: $("goal-gate-title"),
       more: $("review-more"),
-      banner: $("feed-banner"),
+      note: $("menu-note"),
+      menuSync: $("menu-sync"),
       connect: $("btn-connect"),
       exportBtn: $("btn-export"),
       celebrate: $("celebrate"),
+      menu: $("menu-sheet"),
+      menuBtn: $("menu-btn"),
+      details: $("details-sheet"),
+      detailsBody: $("details-body"),
+      fullscreen: $("fullscreen-btn"),
     };
     loadLocal();
     bind();
+    paintFullscreenButton();
     fetch(FEED_URL)
       .then(function (res) {
         if (!res.ok) throw new Error("Could not load the jobs feed");
@@ -623,9 +853,8 @@
       })
       .catch(function (err) {
         els.deck.innerHTML =
-          '<p class="empty dx-card">' +
-          escapeHtml(err && err.message ? err.message : "Could not load jobs") +
-          "</p>";
+          '<p class="empty">' + escapeHtml(err && err.message ? err.message : "Could not load jobs") + "</p>";
+        els.actions.hidden = true;
       });
   }
 

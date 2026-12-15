@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="description" content="Swipe Jobs — review GenAI and RAG roles one card at a time. Skip, save a shortlist, or mark applied." />
+  <meta name="description" content="Jobs — review one role at a time. Skip, save, or swipe up to mark applied." />
   <meta name="theme-color" content="#f6f4ef" />
-  <title>Swipe Jobs</title>
+  <title>Jobs</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💼</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -13,89 +13,89 @@
   <script src="../dong-ui/theme.js"></script>
   <link rel="stylesheet" href="../dong-ui/theme.css?v=1" />
   <link rel="stylesheet" href="/ui/shell.css?v=1" />
-  <link rel="stylesheet" href="styles.css?v=1" />
+  <link rel="stylesheet" href="styles.css?v=2" />
 </head>
 <body class="dx">
-  <a class="skip-link" href="#deck">Skip to the role</a>
-  <header class="dx-header">
-    <a class="dx-home" href="/" aria-label="Home">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
-    </a>
-    <h1 class="dx-title">Swipe Jobs</h1>
-    <div class="dx-actions">
-      <button type="button" id="btn-connect" class="text-btn">Connect</button>
-      <button type="button" data-dong-theme-toggle aria-label="Toggle color theme"></button>
-    </div>
-  </header>
+  <div class="swipe-app" id="swipe-app">
+    <a class="skip-link" href="#deck">Skip to the role</a>
+    <header class="dx-header">
+      <h1 class="dx-title"><a class="dx-title-link" href="https://dong-xuyong.github.io/" aria-label="Back to apps hub">Jobs</a></h1>
+      <div class="dx-actions">
+        <button type="button" id="menu-btn" class="icon-btn" aria-label="Menu" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-sheet">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <button type="button" id="btn-connect" class="text-btn">Connect</button>
+        <button type="button" data-dong-theme-toggle aria-label="Toggle color theme"></button>
+      </div>
+    </header>
 
-  <main id="main" class="dx-main swipe-main">
-    <p id="sync-status" class="sync-status" aria-live="polite"></p>
-
-    <section class="progress-card dx-card" aria-labelledby="progress-text">
-      <div class="progress-row">
-        <div class="goal-ring" id="goal-ring" role="img" aria-label="0 of 15 roles reviewed today">
-          <svg viewBox="0 0 120 120" aria-hidden="true">
-            <circle class="goal-ring-track" cx="60" cy="60" r="46"></circle>
-            <circle class="goal-ring-value" id="goal-ring-value" cx="60" cy="60" r="46"></circle>
-          </svg>
-          <div class="goal-ring-label">
-            <strong id="goal-count">0/15</strong>
-            <span>today</span>
-            <span id="goal-extra" class="goal-extra" hidden></span>
-          </div>
+    <main id="main" class="dx-main swipe-main">
+      <p id="sync-status" class="visually-hidden" aria-live="polite"></p>
+      <p id="action-status" class="visually-hidden" aria-live="polite"></p>
+      <div class="stage">
+        <div class="stage-bar">
+          <p id="goal-count" class="counter" aria-label="0 of 15 roles reviewed today">0/15</p>
+          <button type="button" id="fullscreen-btn" class="icon-btn jobs-fullscreen-btn" aria-pressed="false" aria-label="Full screen">Full screen</button>
         </div>
-        <div class="progress-copy">
-          <p id="progress-text" class="progress-text">Today · 0 / 15</p>
-          <div id="progress-bar" class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="15" aria-valuenow="0" aria-label="Daily review goal">
-            <div id="progress-fill" class="progress-fill"></div>
-          </div>
-          <p class="progress-lead">15 roles a day. After that you can keep going.</p>
+        <div id="goal-gate" class="goal-gate" hidden>
+          <p id="goal-gate-title" class="goal-gate-title">Daily goal complete. 15/15.</p>
+          <button type="button" id="review-more" class="dx-btn review-more">Review more</button>
+        </div>
+        <div id="deck" class="deck" tabindex="-1"></div>
+        <div id="actions" class="actions">
+          <button type="button" class="dx-btn dx-btn--ghost" data-action="skip">Skip</button>
+          <button type="button" class="dx-btn" data-action="save">Save</button>
         </div>
       </div>
-    </section>
-
-    <div id="filters" class="filters"></div>
-
-    <div class="dx-tabs view-tabs" role="group" aria-label="Lists">
-      <button type="button" class="dx-tab is-active" data-tab="today" aria-current="page">Today</button>
-      <button type="button" class="dx-tab" data-tab="saved">Saved</button>
-      <button type="button" class="dx-tab" data-tab="applied">Applied</button>
-    </div>
-
-    <div id="goal-gate" class="goal-gate dx-card" hidden>
-      <p id="goal-gate-title" class="goal-gate-title">Daily goal complete. 15/15.</p>
-      <button type="button" id="review-more" class="dx-btn review-more">
-        <span><small>Keep going</small><strong>Review more</strong></span>
-        <span class="primary-arrow" aria-hidden="true">→</span>
-      </button>
-    </div>
-
-    <div id="celebrate" class="celebrate dx-card" hidden role="status">
-      <strong>15/15</strong>
-      <span>Daily goal complete</span>
-    </div>
-
-    <div id="deck" class="deck" tabindex="-1"></div>
-    <p id="swipe-hint" class="hint">Swipe left to skip, right to save, up to mark applied.</p>
-
-    <div id="actions" class="actions">
-      <div class="action-row">
-        <button type="button" class="dx-btn dx-btn--ghost" data-action="skip">Skip</button>
-        <button type="button" class="dx-btn dx-btn--ghost" data-action="save">Save</button>
+      <div id="celebrate" class="celebrate" hidden role="status">
+        <strong>15/15</strong>
+        <span>Daily goal complete</span>
       </div>
-      <button type="button" class="dx-btn" data-action="applied">Applied</button>
-      <p class="fine">Applied updates your tracker only. It does not submit an application.</p>
-    </div>
+    </main>
+  </div>
 
-    <footer class="foot dx-card">
-      <p id="feed-banner" class="feed-banner"></p>
-      <p>Save is the shortlist for your coaches. Applied keeps the date and a status you can change: applied, interview, offer, rejected.</p>
-      <p><a href="../">GenAI Job Shortlist</a> is the full board. <button type="button" id="btn-export" class="link-btn">Export state JSON</button></p>
-    </footer>
-  </main>
+  <div id="menu-sheet" class="sheet" hidden>
+    <button type="button" class="sheet-backdrop" data-close="menu" aria-label="Close menu"></button>
+    <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+      <div class="sheet-head">
+        <h2 id="menu-title">Menu</h2>
+        <button type="button" class="icon-btn sheet-close" data-close="menu" aria-label="Close menu">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div id="filters" class="filters"></div>
+      <section aria-labelledby="saved-heading">
+        <h3 id="saved-heading">Saved</h3>
+        <div id="saved-list"></div>
+      </section>
+      <section aria-labelledby="applied-heading">
+        <h3 id="applied-heading">Applied</h3>
+        <p class="fine">Applied only updates your tracker. It does not submit an application. Swipe up on a card to mark applied.</p>
+        <div id="applied-list"></div>
+      </section>
+      <p id="menu-note" class="fine"></p>
+      <p id="menu-sync" class="fine"></p>
+      <p class="menu-links">
+        <a href="../">Shortlist</a>
+        <button type="button" id="btn-export" class="link-btn">Export state JSON</button>
+      </p>
+    </div>
+  </div>
+
+  <div id="details-sheet" class="sheet" hidden>
+    <button type="button" class="sheet-backdrop" data-close="details" aria-label="Close details"></button>
+    <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="details-title">
+      <div class="sheet-head">
+        <button type="button" class="icon-btn sheet-close" data-close="details" aria-label="Close details">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div id="details-body"><h2 id="details-title">Details</h2></div>
+    </div>
+  </div>
 
   <script src="../dong-ui/gh-sync.js?v=1"></script>
-  <script src="logic.js?v=1"></script>
-  <script src="app.js?v=1"></script>
+  <script src="logic.js?v=2"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>
