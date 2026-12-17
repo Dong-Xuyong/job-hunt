@@ -13,7 +13,7 @@
   <script src="../dong-ui/theme.js"></script>
   <link rel="stylesheet" href="../dong-ui/theme.css?v=1" />
   <link rel="stylesheet" href="/ui/shell.css?v=1" />
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body class="dx">
   <div class="swipe-app" id="swipe-app">
@@ -34,9 +34,24 @@
       <p id="action-status" class="visually-hidden" aria-live="polite"></p>
       <div class="stage">
         <div class="stage-bar">
-          <p id="goal-count" class="counter" aria-label="0 of 15 roles reviewed today">0/15</p>
+          <div class="goal-block">
+          <div class="goal-ring" id="goal-ring" role="img" aria-label="0 of 15 open roles reviewed today. 0 open roles left.">
+            <svg viewBox="0 0 36 36" aria-hidden="true">
+              <circle class="goal-ring-track" cx="18" cy="18" r="15.5" fill="none" stroke-width="3"></circle>
+              <circle id="goal-ring-value" class="goal-ring-value" cx="18" cy="18" r="15.5" fill="none" stroke-width="3" stroke-linecap="round"></circle>
+            </svg>
+            <span id="goal-count">0/15</span>
+          </div>
+          <span id="open-left" class="open-left">0 open</span>
+          </div>
+          <div class="view-tabs" role="tablist" aria-label="Jobs views">
+            <button type="button" class="tab is-on" data-tab="deck" role="tab" aria-selected="true">Deck</button>
+            <button type="button" class="tab" data-tab="applied" role="tab" aria-selected="false">Applied</button>
+          </div>
           <button type="button" id="fullscreen-btn" class="icon-btn jobs-fullscreen-btn" aria-pressed="false" aria-label="Full screen">Full screen</button>
         </div>
+        <div id="quick-filters" class="quick-filters"></div>
+        <div id="applied-view" class="applied-view" hidden></div>
         <div id="goal-gate" class="goal-gate" hidden>
           <p id="goal-gate-title" class="goal-gate-title">Daily goal complete. 15/15.</p>
           <button type="button" id="review-more" class="dx-btn review-more">Review more</button>
@@ -82,6 +97,17 @@
     </div>
   </div>
 
+  <div id="confirm-sheet" class="sheet confirm-sheet" hidden>
+    <button type="button" class="sheet-backdrop" data-close="confirm" aria-label="Cancel"></button>
+    <div class="sheet-panel confirm-panel" role="dialog" aria-modal="true" aria-labelledby="confirm-message">
+      <p id="confirm-message"></p>
+      <div class="confirm-actions">
+        <button type="button" id="confirm-cancel" class="dx-btn dx-btn--ghost">Cancel</button>
+        <button type="button" id="confirm-ok" class="dx-btn">Confirm</button>
+      </div>
+    </div>
+  </div>
+
   <div id="details-sheet" class="sheet" hidden>
     <button type="button" class="sheet-backdrop" data-close="details" aria-label="Close details"></button>
     <div class="sheet-panel details-panel" role="dialog" aria-modal="true" aria-labelledby="details-title">
@@ -96,7 +122,7 @@
   </div>
 
   <script src="../dong-ui/gh-sync.js?v=1"></script>
-  <script src="logic.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="logic.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
