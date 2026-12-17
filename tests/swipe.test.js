@@ -197,8 +197,15 @@ assert.ok(swipeHtml.indexOf('href="https://dong-xuyong.github.io/"') !== -1);
 assert.ok(swipeHtml.indexOf('aria-label="Back to apps hub"') !== -1);
 assert.ok(swipeHtml.indexOf(">Jobs</a>") !== -1);
 assert.strictEqual(swipeHtml.indexOf("dx-home"), -1);
-assert.strictEqual(swipeHtml.indexOf("goal-ring"), -1);
-assert.strictEqual(swipeHtml.indexOf("data-tab"), -1);
+assert.ok(swipeHtml.indexOf('id="goal-ring"') !== -1);
+assert.ok(swipeHtml.indexOf('id="open-left"') !== -1);
+assert.ok(appSrc.indexOf("openUndecided") !== -1);
+assert.ok(swipeHtml.indexOf('data-tab="deck"') !== -1);
+assert.ok(swipeHtml.indexOf('data-tab="applied"') !== -1);
+assert.ok(swipeHtml.indexOf('id="confirm-ok"') !== -1);
+assert.ok(swipeHtml.indexOf('id="confirm-cancel"') !== -1);
+assert.ok(swipeHtml.indexOf('id="quick-filters"') !== -1);
+assert.ok(swipeHtml.indexOf('id="applied-view"') !== -1);
 assert.strictEqual(swipeHtml.indexOf('data-action="applied"'), -1);
 assert.ok(swipeHtml.indexOf('data-action="skip"') !== -1);
 assert.ok(swipeHtml.indexOf('data-action="save"') !== -1);
@@ -325,9 +332,15 @@ assert.strictEqual(swipeCss.indexOf("fit-note-full"), -1);
 assert.ok(swipeHtml.indexOf("details-panel") !== -1);
 assert.ok(swipeHtml.indexOf('class="details-scroll"') !== -1);
 assert.ok(swipeHtml.indexOf('id="details-apply"') !== -1);
-assert.ok(swipeHtml.indexOf("styles.css?v=5") !== -1);
-assert.ok(swipeHtml.indexOf("logic.js?v=5") !== -1);
-assert.ok(swipeHtml.indexOf("app.js?v=5") !== -1);
+assert.ok(swipeHtml.indexOf("styles.css?v=6") !== -1);
+assert.ok(swipeHtml.indexOf("logic.js?v=6") !== -1);
+assert.ok(swipeHtml.indexOf("app.js?v=6") !== -1);
+assert.ok(swipeCss.indexOf(".goal-ring") !== -1);
+assert.ok(swipeCss.indexOf(".closed-badge") !== -1);
+assert.ok(swipeCss.indexOf(".follow-up.is-overdue") !== -1);
+assert.ok(swipeCss.indexOf(".overdue-pill") !== -1);
+assert.ok(swipeCss.indexOf(".pack-link") !== -1);
+assert.ok(swipeCss.indexOf(".confirm-sheet") !== -1);
 assert.ok(swipeHtml.indexOf('id="details-apply"') > swipeHtml.indexOf('id="details-body"'));
 
 function between(html, start, end) {
@@ -557,5 +570,302 @@ feed.jobs.forEach(function (job) {
     assert.ok(SJ.detailsApplyHtml(job).indexOf(job.url) !== -1, job.id);
   }
 });
+
+var requestSrc = between(appSrc, "function requestPackAction", "function cancelPending");
+assert.strictEqual(requestSrc.indexOf("commitPackDecision"), -1);
+assert.strictEqual(requestSrc.indexOf("queueSync"), -1);
+assert.strictEqual(requestSrc.indexOf("persist("), -1);
+var cancelSrc = between(appSrc, "function cancelPending", "function confirmPending");
+assert.strictEqual(cancelSrc.indexOf("commitPackDecision"), -1);
+assert.strictEqual(cancelSrc.indexOf("queueSync"), -1);
+assert.strictEqual(cancelSrc.indexOf("persist("), -1);
+var confirmSrc = between(appSrc, "function confirmPending", "function onFilterClick");
+assert.ok(confirmSrc.indexOf("SJ.commitPackDecision(state, request, true,") !== -1);
+assert.ok(confirmSrc.indexOf("SJ.markSubmitted") !== -1);
+assert.ok(confirmSrc.indexOf("persist()") !== -1);
+assert.ok(confirmSrc.indexOf("queueSync()") > confirmSrc.indexOf("if (!result.wrote) return"));
+
+var tierJobs = [
+  { id: "other", title: "Other", company: "C", locationLabel: "Barcelona", fitScore: 99 },
+  { id: "lisbon-low", title: "Lisbon low", company: "C", locationLabel: "Lisbon", fitScore: 10 },
+  { id: "braga", title: "Braga", company: "C", locationLabel: "Braga", fitScore: 20 },
+  { id: "porto", title: "Porto", company: "C", place: "Porto", fitScore: 80 },
+  { id: "remote-high", title: "Remote high", company: "C", mode: "Remote", locationLabel: "Portugal · Remote", fitScore: 70 },
+  { id: "remote-low", title: "Remote low", company: "C", locationLabel: "Remote Europe", fitScore: 30 },
+  { id: "oeiras", title: "Oeiras", company: "C", locationLabel: "Oeiras", fitScore: 90 },
+  { id: "north", title: "North", company: "C", locationLabel: "North Portugal", fitScore: 40 },
+  { id: "both", title: "Both", company: "C", locationLabel: "Lisbon / Porto", fitScore: 15 },
+  { id: "guimaraes", title: "Guimaraes", company: "C", place: "Guimarães", fitScore: 55 },
+  { id: "lisbon-remote", title: "Lisbon remote", company: "C", locationLabel: "Lisbon", mode: "Remote", fitScore: 61 },
+];
+assert.strictEqual(SJ.locationTier(tierJobs[2]), 1);
+assert.strictEqual(SJ.locationTier(tierJobs[3]), 1);
+assert.strictEqual(SJ.locationTier(tierJobs[7]), 1);
+assert.strictEqual(SJ.locationTier(tierJobs[8]), 1);
+assert.strictEqual(SJ.locationTier(tierJobs[9]), 1);
+assert.strictEqual(SJ.locationTier(tierJobs[4]), 2);
+assert.strictEqual(SJ.locationTier(tierJobs[10]), 2);
+assert.strictEqual(SJ.locationTier(tierJobs[1]), 3);
+assert.strictEqual(SJ.locationTier(tierJobs[6]), 3);
+assert.strictEqual(SJ.locationTier(tierJobs[0]), 4);
+assert.deepStrictEqual(
+  SJ.deckJobs(tierJobs, SJ.emptyState(), {}).map(function (job) {
+    return job.id;
+  }),
+  ["porto", "guimaraes", "north", "braga", "both", "remote-high", "lisbon-remote", "remote-low", "oeiras", "lisbon-low", "other"]
+);
+
+var closedJobs = [
+  { id: "open-role", title: "Open", company: "C", closed: false, locationLabel: "Lisbon", fitScore: 10 },
+  { id: "shut", title: "Shut", company: "C", closed: true, locationLabel: "Porto", fitScore: 99 },
+  { id: "plain", title: "Plain", company: "C", locationLabel: "Remote", fitScore: 50 },
+];
+assert.deepStrictEqual(
+  SJ.deckJobs(closedJobs, SJ.emptyState(), {}).map(function (job) {
+    return job.id;
+  }),
+  ["plain", "open-role"]
+);
+assert.deepStrictEqual(
+  SJ.deckJobs(closedJobs, SJ.emptyState(), { closed: "closed" }).map(function (job) {
+    return job.id;
+  }),
+  ["shut"]
+);
+assert.deepStrictEqual(
+  SJ.deckJobs(closedJobs, SJ.emptyState(), { closed: "all" }).map(function (job) {
+    return job.id;
+  }),
+  ["shut", "plain", "open-role"]
+);
+var submittedDeck = SJ.deckJobs(
+  closedJobs.concat([{ id: "sent", title: "Sent", company: "C", status: "submitted", locationLabel: "Porto", fitScore: 100 }]),
+  SJ.emptyState(),
+  {}
+);
+assert.deepStrictEqual(
+  submittedDeck.map(function (job) {
+    return job.id;
+  }),
+  ["plain", "open-role"]
+);
+var closedHtml = SJ.detailsHtml({ title: "Staff Engineer", company: "Acme", closed: true });
+assert.ok(closedHtml.indexOf('class="closed-badge"') !== -1);
+assert.ok(closedHtml.indexOf(">Closed<") !== -1);
+assert.ok(SJ.detailsHtml({ title: "Staff Engineer", closed: false }).indexOf("closed-badge") === -1);
+assert.ok(SJ.detailsHtml({ title: "Staff Engineer" }).indexOf("closed-badge") === -1);
+
+var packJobs = [
+  { id: "ready-role", title: "Ready role", company: "C", packStatus: "ready", locationLabel: "Porto", fitScore: 10 },
+  { id: "draft-role", title: "Draft role", company: "C", packStatus: "drafted", locationLabel: "Porto", fitScore: 40 },
+  { id: "draft-word", title: "Draft word", company: "C", packStatus: "Draft", locationLabel: "Porto", fitScore: 30 },
+  { id: "none-role", title: "None role", company: "C", packStatus: "none", locationLabel: "Porto", fitScore: 20 },
+  { id: "missing-pack", title: "Missing", company: "C", locationLabel: "Porto", fitScore: 5 },
+  { id: "sent", title: "Sent", company: "C", packStatus: "submitted", locationLabel: "Porto", fitScore: 80 },
+];
+function packIds(mode) {
+  return SJ.deckJobs(packJobs, SJ.emptyState(), { packStatus: mode }).map(function (job) {
+    return job.id;
+  });
+}
+assert.deepStrictEqual(packIds("ready"), ["ready-role"]);
+assert.deepStrictEqual(packIds("draft"), ["draft-role", "draft-word"]);
+assert.deepStrictEqual(packIds("none"), ["none-role", "missing-pack"]);
+assert.strictEqual(packIds("all").length, packJobs.length);
+assert.strictEqual(SJ.packBucket({ packStatus: "not started" }), "none");
+assert.deepStrictEqual(
+  SJ.PACK_FILTERS.map(function (option) {
+    return option.label;
+  }),
+  ["All", "Ready", "Draft", "None"]
+);
+assert.deepStrictEqual(
+  SJ.CLOSED_FILTERS.map(function (option) {
+    return option.id;
+  }),
+  ["open", "closed"]
+);
+
+var cvHtml = SJ.packLinksHtml({
+  pack: { cvUrl: "https://example.com/cv.pdf?x=1&y=2", coverUrl: "https://example.com/cover" },
+});
+assert.ok(cvHtml.indexOf(">CV<") !== -1);
+assert.ok(cvHtml.indexOf(">Cover note<") !== -1);
+assert.strictEqual(cvHtml.split('target="_blank"').length - 1, 2);
+assert.strictEqual(cvHtml.split('rel="noopener noreferrer"').length - 1, 2);
+assert.ok(cvHtml.indexOf("https://example.com/cv.pdf?x=1&amp;y=2") !== -1);
+assert.strictEqual(SJ.packLinksHtml({ pack: { cvUrl: "javascript:alert(1)" } }), "");
+assert.strictEqual(SJ.packLinksHtml({}), "");
+var cvOnly = SJ.packLinksHtml({ pack: { cvUrl: "https://example.com/cv" } });
+assert.ok(cvOnly.indexOf(">CV<") !== -1);
+assert.ok(cvOnly.indexOf("Cover note") === -1);
+var readyActions = SJ.packActionsHtml({ packStatus: "ready" });
+assert.ok(readyActions.indexOf("OK, I'll apply") !== -1);
+assert.ok(readyActions.indexOf("I submitted it") !== -1);
+assert.ok(readyActions.indexOf('data-pack-action="approve"') !== -1);
+assert.ok(readyActions.indexOf('data-pack-action="submit"') !== -1);
+assert.strictEqual(SJ.packActionsHtml({ packStatus: "drafted" }), "");
+assert.strictEqual(SJ.packActionsHtml({ packStatus: "READY" }).indexOf("OK, I'll apply") !== -1, true);
+var readyApply = SJ.detailsApplyHtml({
+  packStatus: "ready",
+  pack: { cvUrl: "https://example.com/cv.pdf", coverUrl: "https://example.com/cover" },
+  url: "https://example.com/job",
+});
+assert.ok(readyApply.indexOf(">CV<") !== -1);
+assert.ok(readyApply.indexOf(">Cover note<") !== -1);
+assert.ok(readyApply.indexOf("OK, I'll apply") !== -1);
+assert.ok(readyApply.indexOf("Apply / open posting") > readyApply.indexOf("Cover note"));
+
+var readyJob = {
+  id: "pleo-ai",
+  title: "Applied AI Engineer",
+  company: "Pleo",
+  packStatus: "ready",
+};
+var approveAsk = SJ.confirmationFor("approve", readyJob);
+var submitAsk = SJ.confirmationFor("submit", readyJob);
+assert.strictEqual(approveAsk.message, "Save approval for Applied AI Engineer at Pleo so Zoro can proceed?");
+assert.strictEqual(submitAsk.message, "Mark Applied AI Engineer at Pleo as submitted?");
+assert.strictEqual(approveAsk.confirmLabel, "Confirm");
+assert.strictEqual(approveAsk.cancelLabel, "Cancel");
+assert.strictEqual(SJ.confirmationFor("approve", { id: "x", title: "T", company: "C", packStatus: "draft" }), null);
+assert.strictEqual(SJ.confirmationFor("skip", readyJob), null);
+
+var gateState = SJ.emptyState();
+gateState.customNote = "keep-me";
+gateState.saved = [{ id: "other", savedAt: "2026-12-01T00:00:00+00:00", updatedAt: "2026-12-01T00:00:00+00:00" }];
+var gateBefore = JSON.stringify(gateState);
+var declined = SJ.commitPackDecision(gateState, approveAsk, false, noon);
+assert.strictEqual(declined.wrote, false);
+assert.strictEqual(declined.state, gateState);
+assert.strictEqual(JSON.stringify(gateState), gateBefore);
+assert.strictEqual(SJ.commitPackDecision(gateState, approveAsk, null, noon).wrote, false);
+assert.strictEqual(SJ.commitPackDecision(gateState, null, true, noon).wrote, false);
+
+var approved = SJ.commitPackDecision(gateState, approveAsk, true, noon);
+var approveStamp = SJ.lisbonStamp(noon);
+assert.strictEqual(approved.wrote, true);
+assert.deepStrictEqual(approved.state.approved, [{ id: "pleo-ai", at: approveStamp }]);
+assert.ok(approveStamp.indexOf("Z") === -1);
+assert.ok(/\+00:00$/.test(approveStamp));
+assert.strictEqual(approved.state.customNote, "keep-me");
+assert.strictEqual(approved.state.saved.length, 1);
+assert.strictEqual(approved.state.applied.length, 0);
+assert.strictEqual(JSON.stringify(gateState), gateBefore);
+var approvedAgain = SJ.commitPackDecision(approved.state, approveAsk, true, day("2026-12-15T12:00:00Z"));
+assert.strictEqual(approvedAgain.wrote, false);
+assert.strictEqual(approvedAgain.state.approved.length, 1);
+assert.strictEqual(approvedAgain.state.approved[0].at, approveStamp);
+
+var summerStamp = SJ.lisbonStamp(day("2026-07-23T12:00:00Z"));
+assert.ok(summerStamp.indexOf("Z") === -1);
+assert.ok(/\+01:00$/.test(summerStamp));
+assert.strictEqual(SJ.lisbonDay(day("2026-07-23T23:30:00Z")), "2026-07-24");
+
+var submitted = SJ.commitPackDecision(gateState, submitAsk, true, noon);
+assert.strictEqual(submitted.wrote, true);
+assert.deepStrictEqual(submitted.state.applied, [{ id: "pleo-ai", at: approveStamp }]);
+assert.strictEqual(submitted.state.approved.length, 0);
+assert.strictEqual(submitted.state.saved.length, 1);
+var marked = SJ.markSubmitted(readyJob);
+assert.strictEqual(marked.status, "submitted");
+assert.strictEqual(readyJob.status, undefined);
+assert.strictEqual(marked.title, "Applied AI Engineer");
+
+var swiped = SJ.decide(SJ.emptyState(), "pleo-ai", "applied", "2026-12-14", noon);
+var mergedSubmit = SJ.commitPackDecision(swiped, submitAsk, true, noon);
+assert.strictEqual(mergedSubmit.state.applied.length, 1);
+assert.strictEqual(mergedSubmit.state.applied[0].appliedOn, "2026-12-14");
+assert.strictEqual(mergedSubmit.state.applied[0].status, "applied");
+assert.strictEqual(mergedSubmit.state.applied[0].at, approveStamp);
+assert.strictEqual(mergedSubmit.state.skipped.length, 0);
+
+var followJobs = [
+  { id: "late", title: "Late role", company: "Northwind", status: "submitted", followUpDue: "2026-12-10", locationLabel: "Braga" },
+  { id: "soon", title: "Soon role", company: "Fabrikam", followUpDue: "2026-12-20", locationLabel: "Remote" },
+  { id: "today-due", title: "Due today", company: "Contoso", followUpDue: "2026-12-17", locationLabel: "Lisbon" },
+  { id: "no-date", title: "No date", company: "Adventure", locationLabel: "Barcelona" },
+  { id: "open-card", title: "Still open", company: "Tailspin", status: "open", followUpDue: "2026-12-01" },
+  { id: "bad-date", title: "Bad date", company: "Wide", status: "submitted", followUpDue: "next week" },
+];
+var followState = SJ.emptyState();
+followState.applied = [
+  { id: "soon", at: "2026-12-14T12:00:00+00:00" },
+  { id: "today-due", at: "2026-12-14T12:00:00+00:00" },
+  { id: "no-date", at: "2026-12-14T12:00:00+00:00" },
+];
+var lisbonToday = "2026-12-17";
+assert.strictEqual(SJ.isFollowUpOverdue("2026-12-16", lisbonToday), true);
+assert.strictEqual(SJ.isFollowUpOverdue("2026-12-17", lisbonToday), false);
+assert.strictEqual(SJ.isFollowUpOverdue("2026-12-18", lisbonToday), false);
+assert.strictEqual(SJ.isFollowUpOverdue("2026-07-23", SJ.lisbonDay(day("2026-07-23T23:30:00Z"))), true);
+assert.strictEqual(SJ.followUpDue({ followUpDue: "2026-12-10" }), "2026-12-10");
+assert.strictEqual(SJ.followUpDue({ followUpDue: "next week" }), "");
+var followRows = SJ.appliedRoles(followJobs, followState, lisbonToday);
+assert.deepStrictEqual(
+  followRows.map(function (row) {
+    return row.job.id;
+  }),
+  ["late", "today-due", "soon", "no-date", "bad-date"]
+);
+assert.strictEqual(followRows[0].overdue, true);
+assert.strictEqual(followRows[1].overdue, false);
+assert.strictEqual(followRows[1].followUpDue, "2026-12-17");
+assert.strictEqual(followRows[2].followUpDue, "2026-12-20");
+assert.strictEqual(followRows[4].followUpDue, "");
+var followHtml = SJ.appliedViewHtml(followJobs, followState, lisbonToday);
+assert.ok(followHtml.indexOf("Overdue") !== -1);
+assert.ok(followHtml.indexOf("is-overdue") !== -1);
+assert.ok(followHtml.indexOf("Late role") !== -1);
+assert.ok(followHtml.indexOf("Soon role") !== -1);
+assert.ok(followHtml.indexOf("Still open") === -1);
+assert.ok(followHtml.indexOf("Follow up 20 Dec 2026") !== -1);
+assert.ok(followHtml.indexOf("Follow up 17 Dec 2026") !== -1);
+var soonPart = followHtml.slice(followHtml.indexOf("Soon role"), followHtml.indexOf("No date"));
+assert.ok(soonPart.indexOf("Overdue") === -1);
+assert.ok(soonPart.indexOf("is-overdue") === -1);
+var latePart = followHtml.slice(followHtml.indexOf("Late role"), followHtml.indexOf("Due today"));
+assert.ok(latePart.indexOf("is-overdue") !== -1);
+assert.ok(latePart.indexOf(">Overdue<") !== -1);
+
+var ringJobs = [
+  { id: "a" },
+  { id: "b", closed: true },
+  { id: "c" },
+  { id: "d" },
+];
+var ringState = SJ.emptyState();
+ringState = SJ.decide(ringState, "c", "skip", "2026-12-17", noon);
+ringState = SJ.decide(ringState, "b", "skip", "2026-12-17", noon);
+var ring = SJ.goalRing(ringJobs.concat([{ id: "sent", status: "submitted" }]), ringState, "2026-12-17", 15);
+assert.strictEqual(ring.openTotal, 3);
+assert.strictEqual(ring.openUndecided, 2);
+assert.strictEqual(ring.done, 1);
+assert.strictEqual(ring.target, 3);
+assert.strictEqual(ring.ratio, 1 / 3);
+var closedPool = [];
+for (var closedIndex = 0; closedIndex < 20; closedIndex++) closedPool.push({ id: "closed-" + closedIndex, closed: true });
+closedPool.push({ id: "only-open" });
+var smallRing = SJ.goalRing(closedPool, SJ.emptyState(), "2026-12-17", 15);
+assert.strictEqual(smallRing.openUndecided, 1);
+assert.strictEqual(smallRing.target, 1);
+assert.strictEqual(smallRing.done, 0);
+var reviewedOnly = SJ.decide(SJ.emptyState(), "only-open", "skip", "2026-12-17", noon);
+assert.strictEqual(SJ.shouldGate(reviewedOnly, "2026-12-17", 15, closedPool), true);
+assert.strictEqual(SJ.shouldGate(SJ.emptyState(), "2026-12-17", 15, closedPool), false);
+assert.strictEqual(SJ.goalRing(closedPool, SJ.emptyState(), "2026-12-17", 15).openTotal, 1);
+var dash = SJ.goalRingDash(0.5);
+assert.strictEqual(dash.dasharray, (2 * Math.PI * 15.5).toFixed(3));
+assert.ok(Number(dash.dashoffset) > 0);
+assert.strictEqual(SJ.goalRingDash(0).dashoffset, SJ.goalRingDash(0).dasharray);
+assert.strictEqual(SJ.goalRingDash(1).dashoffset, "0.000");
+
+var publicDeck = SJ.deckJobs(feed.jobs, SJ.emptyState(), {});
+assert.strictEqual(publicDeck.length, feed.jobs.length);
+for (var deckIndex = 1; deckIndex < publicDeck.length; deckIndex++) {
+  var prevTier = SJ.locationTier(publicDeck[deckIndex - 1]);
+  var nextTier = SJ.locationTier(publicDeck[deckIndex]);
+  assert.ok(prevTier <= nextTier, publicDeck[deckIndex - 1].id + " before " + publicDeck[deckIndex].id);
+}
 
 console.log("swipe.test.js: ok (" + feed.jobs.length + " public roles)");

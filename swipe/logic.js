@@ -27,6 +27,7 @@
       saved: [],
       applied: [],
       skipped: [],
+      approved: [],
       days: {},
       reviewMore: {},
     };
@@ -200,7 +201,11 @@
   function normalizeState(value) {
     var state = emptyState();
     if (!isRecord(value)) return state;
-    ["saved", "applied", "skipped"].forEach(function (key) {
+    Object.keys(value).forEach(function (key) {
+      if (Object.prototype.hasOwnProperty.call(state, key)) return;
+      state[key] = value[key];
+    });
+    ["saved", "applied", "skipped", "approved"].forEach(function (key) {
       state[key] = Array.isArray(value[key]) ? value[key].filter(isRecord) : [];
     });
     state.days = isRecord(value.days) ? value.days : {};
@@ -293,13 +298,122 @@
     return map;
   }
 
+  function foldLocation(text) {
+    return String(text || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+  }
+
+  function locationText(job) {
+    job = isRecord(job) ? job : {};
+    return foldLocation([job.locationLabel, job.place, job.mode, job.location].filter(Boolean).join(" \n "));
+  }
+
+  // Tier 1 Braga / Porto / North Portugal, 2 Remote, 3 Lisbon / Oeiras, 4 Other.
+  // A north-Portugal mention wins over remote or Lisbon. Remote wins over Lisbon.
+  function locationTier(job) {
+    var text = locationText(job);
+    if (
+      /\b(braga|porto|guimaraes|matosinhos|barcelos|famalicao|maia)\b/.test(text) ||
+      /north(?:ern)? portugal/.test(text) ||
+      /\bnorte\b/.test(text) ||
+      /viana do castelo/.test(text) ||
+      /vila nova de gaia/.test(text)
+    ) {
+      return 1;
+    }
+    if (/\bremote\b/.test(text)) return 2;
+    if (/\b(lisbon|lisboa|oeiras)\b/.test(text)) return 3;
+    return 4;
+  }
+
+  function scoreOf(job) {
+    return typeof job.fitScore === "number" && job.fitScore === job.fitScore ? job.fitScore : -Infinity;
+  }
+
+  function sortDeck(jobs) {
+    return jobs
+      .map(function (job, index) {
+        return { job: job, index: index };
+      })
+      .sort(function (a, b) {
+        var tier = locationTier(a.job) - locationTier(b.job);
+        if (tier) return tier;
+        var score = scoreOf(b.job) - scoreOf(a.job);
+        if (score) return score;
+        return a.index - b.index;
+      })
+      .map(function (row) {
+        return row.job;
+      });
+  }
+
+  function isClosed(job) {
+    return !!(job && job.closed === true);
+  }
+
+  function isSubmittedStatus(job) {
+    return isRecord(job) && String(job.status || "").toLowerCase() === "submitted";
+  }
+
+  function closedMode(filters) {
+    var mode = filters && filters.closed;
+    if (mode === "closed" || mode === "all" || mode === "open") return mode;
+    return "open";
+  }
+
+  function passesClosed(job, filters) {
+    var mode = closedMode(filters);
+    if (mode === "all") return true;
+    if (mode === "closed") return isClosed(job);
+    return !isClosed(job);
+  }
+
+  function packBucket(job) {
+    var raw = isRecord(job) && typeof job.packStatus === "string" ? job.packStatus.trim().toLowerCase() : "";
+    if (raw === "ready") return "ready";
+    if (raw === "draft" || raw === "drafted") return "draft";
+    if (!raw || raw === "none" || raw === "not started") return "none";
+    return "other";
+  }
+
+  function packMode(filters) {
+    var mode = filters && (filters.packStatus || filters.pack);
+    if (mode === "ready" || mode === "draft" || mode === "none") return mode;
+    return "all";
+  }
+
+  function matchesPackFilter(job, filters) {
+    var mode = packMode(filters);
+    if (mode === "all") return true;
+    return packBucket(job) === mode;
+  }
+
+  var PACK_FILTERS = [
+    { id: "all", label: "All" },
+    { id: "ready", label: "Ready" },
+    { id: "draft", label: "Draft" },
+    { id: "none", label: "None" },
+  ];
+
+  var CLOSED_FILTERS = [
+    { id: "open", label: "Open" },
+    { id: "closed", label: "Closed" },
+  ];
+
   function deckJobs(jobs, state, filters) {
     var decided = decidedMap(normalizeState(state));
-    return (jobs || []).filter(function (job) {
-      if (!isRecord(job) || job.id == null) return false;
-      if (decided[String(job.id)]) return false;
-      return matchesFilters(job, filters);
-    });
+    return sortDeck(
+      (jobs || []).filter(function (job) {
+        if (!isRecord(job) || job.id == null) return false;
+        if (decided[String(job.id)]) return false;
+        if (isSubmittedStatus(job)) return false;
+        if (!passesClosed(job, filters)) return false;
+        if (!matchesPackFilter(job, filters)) return false;
+        return matchesFilters(job, filters);
+      })
+    );
   }
 
   function jobsByIds(jobs, records) {
@@ -378,8 +492,56 @@
     return typeof goal === "number" && goal > 0 ? goal : GOAL_DEFAULT;
   }
 
-  function shouldGate(state, today, goal) {
+  function goalRing(jobs, state, today, goal) {
+    var normalized = normalizeState(state);
+    var decided = decidedMap(normalized);
+    var openIds = {};
+    var openTotal = 0;
+    var openUndecided = 0;
+    (Array.isArray(jobs) ? jobs : []).forEach(function (job) {
+      if (!isRecord(job) || job.id == null || isClosed(job) || isSubmittedStatus(job)) return;
+      var key = String(job.id);
+      if (openIds[key]) return;
+      openIds[key] = true;
+      openTotal += 1;
+      if (!decided[key]) openUndecided += 1;
+    });
+    var reviewedOpen = 0;
+    var seen = {};
+    var dayList = normalized.days && Array.isArray(normalized.days[today]) ? normalized.days[today] : [];
+    dayList.forEach(function (id) {
+      var key = String(id);
+      if (seen[key] || !openIds[key]) return;
+      seen[key] = true;
+      reviewedOpen += 1;
+    });
+    var cap = typeof goal === "number" && goal > 0 ? goal : 0;
+    var target = Math.min(cap, openUndecided + reviewedOpen);
+    var done = Math.min(reviewedOpen, target);
+    return {
+      done: done,
+      target: target,
+      openUndecided: openUndecided,
+      openTotal: openTotal,
+      ratio: target > 0 ? done / target : 0,
+    };
+  }
+
+  function goalRingDash(ratio) {
+    var circ = 2 * Math.PI * 15.5;
+    var clamped = typeof ratio === "number" && ratio === ratio ? Math.max(0, Math.min(1, ratio)) : 0;
+    return {
+      dasharray: circ.toFixed(3),
+      dashoffset: (circ * (1 - clamped)).toFixed(3),
+    };
+  }
+
+  function shouldGate(state, today, goal, jobs) {
     if (state && state.reviewMore && state.reviewMore[today]) return false;
+    if (arguments.length >= 4) {
+      var ring = goalRing(jobs, state, today, goal);
+      return ring.target > 0 && ring.done >= ring.target;
+    }
     return todayCount(state, today) >= goal;
   }
 
@@ -823,9 +985,12 @@
       '<header class="detail-head"><div class="role-head"><h2 id="details-title">' +
       escapeHtml(title) +
       "</h2>";
+    var badges = "";
     if (typeof job.fitScore === "number" && job.fitScore === job.fitScore) {
-      html += '<span class="fit-badge">🎯 ' + escapeHtml(String(job.fitScore)) + "%</span>";
+      badges += '<span class="fit-badge">🎯 ' + escapeHtml(String(job.fitScore)) + "%</span>";
     }
+    if (job.closed === true) badges += '<span class="closed-badge">Closed</span>';
+    if (badges) html += '<div class="detail-badges">' + badges + "</div>";
     html += "</div>";
     var company = detailText(job.company);
     if (company) html += '<p class="company">🏢 ' + escapeHtml(company) + "</p>";
@@ -843,16 +1008,225 @@
     return html;
   }
 
-  function detailsApplyHtml(job) {
-    var url = safeHttpUrl(isRecord(job) ? job.url : "");
-    if (!url) {
-      return '<p class="details-apply-missing">🔗 <span class="detail-missing">not listed</span></p>';
+  function packUrls(job) {
+    var pack = isRecord(job) && isRecord(job.pack) ? job.pack : null;
+    return {
+      cvUrl: pack ? safeHttpUrl(pack.cvUrl) : null,
+      coverUrl: pack ? safeHttpUrl(pack.coverUrl) : null,
+    };
+  }
+
+  function packLinksHtml(job) {
+    var urls = packUrls(job);
+    var links = [];
+    if (urls.cvUrl) {
+      links.push(
+        '<a class="pack-link" data-pack="cv" href="' +
+          escapeHtml(urls.cvUrl) +
+          '" target="_blank" rel="noopener noreferrer">CV</a>'
+      );
     }
+    if (urls.coverUrl) {
+      links.push(
+        '<a class="pack-link" data-pack="cover" href="' +
+          escapeHtml(urls.coverUrl) +
+          '" target="_blank" rel="noopener noreferrer">Cover note</a>'
+      );
+    }
+    if (!links.length) return "";
+    return '<div class="pack-links">' + links.join("") + "</div>";
+  }
+
+  function isPackReady(job) {
+    return isRecord(job) && typeof job.packStatus === "string" && job.packStatus.trim().toLowerCase() === "ready";
+  }
+
+  function packActionsHtml(job) {
+    if (!isPackReady(job)) return "";
     return (
-      '<a class="details-apply-btn" href="' +
-      escapeHtml(url) +
-      '" target="_blank" rel="noopener noreferrer">🔗 Apply / open posting</a>'
+      '<div class="pack-actions">' +
+      '<button type="button" class="pack-action" data-pack-action="approve">OK, I\'ll apply</button>' +
+      '<button type="button" class="pack-action" data-pack-action="submit">I submitted it</button>' +
+      "</div>"
     );
+  }
+
+  function confirmationFor(action, job) {
+    if (!isPackReady(job) || !isRecord(job) || job.id == null) return null;
+    if (action !== "approve" && action !== "submit") return null;
+    var role = shownText(job.title) || "this role";
+    var company = shownText(job.company) || "this company";
+    var message =
+      action === "approve"
+        ? "Save approval for " + role + " at " + company + " so Zoro can proceed?"
+        : "Mark " + role + " at " + company + " as submitted?";
+    return {
+      action: action,
+      id: String(job.id),
+      role: role,
+      company: company,
+      message: message,
+      confirmLabel: "Confirm",
+      cancelLabel: "Cancel",
+    };
+  }
+
+  function dedupeStamp(list, id, stamp) {
+    var key = String(id);
+    var found = false;
+    var changed = false;
+    var out = [];
+    (Array.isArray(list) ? list : []).forEach(function (item) {
+      if (!isRecord(item)) return;
+      if (String(item.id) !== key) {
+        out.push(item);
+        return;
+      }
+      found = true;
+      if (item.at) {
+        out.push(item);
+        return;
+      }
+      var copy = clone(item);
+      copy.at = stamp;
+      changed = true;
+      out.push(copy);
+    });
+    if (!found) {
+      changed = true;
+      out.push({ id: key, at: stamp });
+    }
+    return { list: out, changed: changed };
+  }
+
+  // Writes approved[] or applied[] only when confirmed === true. Cancel returns the same state.
+  function commitPackDecision(state, pending, confirmed, now) {
+    if (confirmed !== true || !isRecord(pending) || pending.id == null) {
+      return { state: state, wrote: false };
+    }
+    if (pending.action !== "approve" && pending.action !== "submit") {
+      return { state: state, wrote: false };
+    }
+    var next = normalizeState(state);
+    var stamp = lisbonStamp(now || new Date());
+    var bucket = pending.action === "approve" ? "approved" : "applied";
+    var result = dedupeStamp(next[bucket], pending.id, stamp);
+    if (!result.changed) return { state: state, wrote: false };
+    next[bucket] = result.list;
+    next.updatedAt = stamp;
+    return { state: next, wrote: true, at: stamp, id: String(pending.id) };
+  }
+
+  function markSubmitted(job) {
+    if (!isRecord(job)) return job;
+    var copy = clone(job);
+    copy.status = "submitted";
+    return copy;
+  }
+
+  function followUpDue(job) {
+    var value = isRecord(job) ? job.followUpDue : "";
+    return /^\d{4}-\d{2}-\d{2}$/.test(String(value || "")) ? String(value) : "";
+  }
+
+  function isFollowUpOverdue(due, today) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(due || ""))) return false;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(today || ""))) return false;
+    return String(due) < String(today);
+  }
+
+  function followUpHtml(job, today) {
+    var due = followUpDue(job);
+    if (!due) return "";
+    var label = recordedDate(due) || due;
+    if (isFollowUpOverdue(due, today)) {
+      return (
+        '<p class="follow-up is-overdue">Follow up ' +
+        escapeHtml(label) +
+        ' <span class="overdue-pill">Overdue</span></p>'
+      );
+    }
+    return '<p class="follow-up">Follow up ' + escapeHtml(label) + "</p>";
+  }
+
+  function appliedRoles(jobs, state, today) {
+    var ids = {};
+    (normalizeState(state).applied || []).forEach(function (item) {
+      if (item && item.id != null) ids[String(item.id)] = item;
+    });
+    var rows = [];
+    (jobs || []).forEach(function (job, index) {
+      if (!isRecord(job) || job.id == null) return;
+      var key = String(job.id);
+      var submitted = String(job.status || "").toLowerCase() === "submitted";
+      if (!submitted && !ids[key]) return;
+      var due = followUpDue(job);
+      rows.push({
+        job: job,
+        record: ids[key] || null,
+        followUpDue: due,
+        overdue: isFollowUpOverdue(due, today),
+        index: index,
+      });
+    });
+    rows.sort(function (a, b) {
+      if (a.overdue !== b.overdue) return a.overdue ? -1 : 1;
+      if (a.followUpDue && b.followUpDue && a.followUpDue !== b.followUpDue) {
+        return a.followUpDue < b.followUpDue ? -1 : 1;
+      }
+      if (a.followUpDue && !b.followUpDue) return -1;
+      if (!a.followUpDue && b.followUpDue) return 1;
+      return a.index - b.index;
+    });
+    return rows;
+  }
+
+  function appliedViewHtml(jobs, state, today) {
+    var rows = appliedRoles(jobs, state, today);
+    if (!rows.length) return '<p class="list-empty">No submitted roles yet.</p>';
+    return (
+      '<div class="applied-view-list">' +
+      rows
+        .map(function (row) {
+          var job = row.job;
+          var title = shownText(job.title) || job.title || "Role";
+          var company = shownText(job.company);
+          var where = whereLine(job);
+          var meta = company;
+          if (where) meta = meta ? meta + " · " + where : where;
+          return (
+            '<article class="applied-card" data-id="' +
+            escapeHtml(job.id) +
+            '"><button type="button" class="list-open" data-open="' +
+            escapeHtml(job.id) +
+            '"><strong>' +
+            escapeHtml(title) +
+            "</strong>" +
+            (meta ? "<span>" + escapeHtml(meta) + "</span>" : "") +
+            "</button>" +
+            followUpHtml(job, today) +
+            "</article>"
+          );
+        })
+        .join("") +
+      "</div>"
+    );
+  }
+
+  function detailsApplyHtml(job) {
+    var links = packLinksHtml(job);
+    var actions = packActionsHtml(job);
+    var url = safeHttpUrl(isRecord(job) ? job.url : "");
+    var apply;
+    if (!url) {
+      apply = '<p class="details-apply-missing">🔗 <span class="detail-missing">not listed</span></p>';
+    } else {
+      apply =
+        '<a class="details-apply-btn" href="' +
+        escapeHtml(url) +
+        '" target="_blank" rel="noopener noreferrer">🔗 Apply / open posting</a>';
+    }
+    return links + actions + apply;
   }
 
   function validateFeed(data) {
@@ -896,14 +1270,30 @@
     mergeState: mergeState,
     matchesFilters: matchesFilters,
     facetOptions: facetOptions,
+    locationTier: locationTier,
+    packBucket: packBucket,
+    PACK_FILTERS: PACK_FILTERS,
+    CLOSED_FILTERS: CLOSED_FILTERS,
     deckJobs: deckJobs,
     jobsByIds: jobsByIds,
     decide: decide,
     setAppliedStatus: setAppliedStatus,
     todayCount: todayCount,
     goalOf: goalOf,
+    goalRing: goalRing,
+    goalRingDash: goalRingDash,
     shouldGate: shouldGate,
     dismissGate: dismissGate,
+    packLinksHtml: packLinksHtml,
+    packActionsHtml: packActionsHtml,
+    confirmationFor: confirmationFor,
+    commitPackDecision: commitPackDecision,
+    markSubmitted: markSubmitted,
+    followUpDue: followUpDue,
+    isFollowUpOverdue: isFollowUpOverdue,
+    followUpHtml: followUpHtml,
+    appliedRoles: appliedRoles,
+    appliedViewHtml: appliedViewHtml,
     safeHttpUrl: safeHttpUrl,
     salaryText: salaryText,
     shownText: shownText,

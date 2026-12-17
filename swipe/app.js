@@ -17,7 +17,9 @@
   var feed = null;
   var state = SJ.emptyState();
   var base = null;
-  var filters = { stack: "any", size: "any", growth: "any" };
+  var filters = { stack: "any", size: "any", growth: "any", packStatus: "all", closed: "open" };
+  var view = "deck";
+  var pending = null;
   var salaryFor = null;
   var detailsFor = null;
   var focusMenu = null;
@@ -111,16 +113,35 @@
   function syncInert() {
     var menuOpen = els.menu && !els.menu.hidden;
     var detailsOpen = els.details && !els.details.hidden;
-    setInert(els.app, menuOpen || detailsOpen);
+    var confirmOpen = els.confirm && !els.confirm.hidden;
+    setInert(els.app, menuOpen || detailsOpen || confirmOpen);
     var panel = els.menu ? els.menu.querySelector(".sheet-panel") : null;
-    setInert(panel, !!(menuOpen && detailsOpen));
+    setInert(panel, !!((menuOpen && detailsOpen) || confirmOpen));
+    var detailsPanel = els.details ? els.details.querySelector(".sheet-panel") : null;
+    setInert(detailsPanel, !!confirmOpen);
+  }
+
+  function ringInfo() {
+    return SJ.goalRing(feed && feed.jobs ? feed.jobs : [], state, today(), goal());
   }
 
   function paintCounter() {
-    var done = count();
-    var target = goal();
-    els.goalCount.textContent = done + "/" + target;
-    els.goalCount.setAttribute("aria-label", done + " of " + target + " roles reviewed today");
+    var info = ringInfo();
+    els.goalCount.textContent = info.done + "/" + info.target;
+    var label =
+      info.done +
+      " of " +
+      info.target +
+      " open roles reviewed today. " +
+      info.openUndecided +
+      " open roles left.";
+    if (els.goalRing) els.goalRing.setAttribute("aria-label", label);
+    if (els.openLeft) els.openLeft.textContent = info.openUndecided + " open";
+    var dash = SJ.goalRingDash(info.ratio);
+    if (els.goalValue) {
+      els.goalValue.setAttribute("stroke-dasharray", dash.dasharray);
+      els.goalValue.setAttribute("stroke-dashoffset", dash.dashoffset);
+    }
   }
 
   function paintFullscreenButton() {
@@ -232,6 +253,43 @@
     els.filters.innerHTML = html ? "<h3>Filters</h3>" + html : "";
   }
 
+  function quickGroup(facet, label, options) {
+    var buttons = options
+      .map(function (option) {
+        var pressed = filters[facet] === option.id;
+        return (
+          '<button type="button" class="chip' +
+          (pressed ? " is-on" : "") +
+          '" data-facet="' +
+          escapeHtml(facet) +
+          '" data-value="' +
+          escapeHtml(option.id) +
+          '" aria-pressed="' +
+          (pressed ? "true" : "false") +
+          '">' +
+          escapeHtml(option.label) +
+          "</button>"
+        );
+      })
+      .join("");
+    return (
+      '<div class="chip-group"><span class="chip-label">' +
+      escapeHtml(label) +
+      '</span><div class="chip-scroller" role="group" aria-label="' +
+      escapeHtml(label) +
+      '">' +
+      buttons +
+      "</div></div>"
+    );
+  }
+
+  function paintQuick() {
+    if (!els.quick) return;
+    els.quick.hidden = view !== "deck";
+    els.quick.innerHTML =
+      quickGroup("packStatus", "Pack", SJ.PACK_FILTERS) + quickGroup("closed", "Closed", SJ.CLOSED_FILTERS);
+  }
+
   function jobById(id) {
     var jobs = feed && feed.jobs ? feed.jobs : [];
     for (var i = 0; i < jobs.length; i++) {
@@ -327,7 +385,9 @@
       chips +
       bulletBlock("✅ Why it fits you", card.why, "is-why") +
       bulletBlock("⚠️ Gaps", card.gaps, "is-gaps") +
-      '<button type="button" class="details-btn" data-details>Details</button></article>'
+      '<button type="button" class="details-btn" data-details>Details</button>' +
+      SJ.packActionsHtml(job) +
+      "</article>"
     );
   }
 
@@ -370,6 +430,7 @@
           "</strong>" +
           (meta ? "<span>" + escapeHtml(meta) + "</span>" : "") +
           "</button>" +
+          (withStatus ? SJ.followUpHtml(row.job, today()) : "") +
           (withStatus ? statusHtml(row.job, row.record) : "") +
           "</div>"
         );
@@ -421,15 +482,39 @@
     return SJ.deckJobs(feed.jobs, state, filters);
   }
 
+  function isGated() {
+    return SJ.shouldGate(state, today(), goal(), feed && feed.jobs ? feed.jobs : []);
+  }
+
   function paintGate(show) {
     els.gate.hidden = !show;
     if (!show) return;
-    var target = goal();
-    els.gateTitle.textContent = "Daily goal complete. " + target + "/" + target + ".";
+    var info = ringInfo();
+    els.gateTitle.textContent = "Daily goal complete. " + info.done + "/" + info.target + ".";
+  }
+
+  function paintTabs() {
+    var tabs = document.querySelectorAll("[data-tab]");
+    Array.prototype.forEach.call(tabs, function (tab) {
+      var on = tab.getAttribute("data-tab") === view;
+      tab.classList.toggle("is-on", on);
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    if (!els.appliedView) return;
+    var showApplied = view === "applied";
+    els.appliedView.hidden = !showApplied;
+    if (showApplied && feed) els.appliedView.innerHTML = SJ.appliedViewHtml(feed.jobs, state, today());
   }
 
   function paintDeck() {
-    var gated = SJ.shouldGate(state, today(), goal());
+    if (view !== "deck") {
+      els.deck.hidden = true;
+      els.actions.hidden = true;
+      els.gate.hidden = true;
+      return;
+    }
+    els.deck.hidden = false;
+    var gated = isGated();
     paintGate(gated);
     if (gated) {
       els.deck.innerHTML = "";
@@ -453,6 +538,8 @@
     paintConnect();
     paintNote();
     paintFilters();
+    paintQuick();
+    paintTabs();
     paintLists();
     paintDeck();
     paintDetails();
@@ -502,19 +589,20 @@
   function act(action) {
     if (animating) return;
     var deck = currentDeck();
-    if (!deck.length || SJ.shouldGate(state, today(), goal())) return;
-    var before = SJ.todayCount(state, today());
+    if (!deck.length || view !== "deck" || isGated()) return;
+    var before = ringInfo();
     salaryFor = null;
     closeDetails({ silent: true });
     state = SJ.decide(state, deck[0].id, action, today(), new Date());
     persist();
-    var crossed = before < goal() && SJ.todayCount(state, today()) >= goal();
+    var after = ringInfo();
+    var crossed = before.done < before.target && after.target > 0 && after.done >= after.target;
     if (action === "save") announce("Saved");
     else if (action === "applied") announce("Marked applied");
     else announce("Skipped");
     paint();
     if (crossed) {
-      var target = goal();
+      var target = after.target;
       els.celebrate.innerHTML =
         "<strong>" + target + "/" + target + "</strong><span>Daily goal complete</span>";
       els.celebrate.hidden = false;
@@ -729,14 +817,70 @@
     queueSync();
   }
 
+  function requestPackAction(action, opener) {
+    var card = opener && opener.closest ? opener.closest("[data-id]") : null;
+    var id = card ? card.getAttribute("data-id") : "";
+    var job = id ? jobById(id) : null;
+    if (!job && detailsFor) job = jobById(detailsFor);
+    if (!job) {
+      var deck = currentDeck();
+      if (deck.length) job = deck[0];
+    }
+    var request = SJ.confirmationFor(action, job);
+    if (!request) return;
+    pending = request;
+    els.confirmMessage.textContent = request.message;
+    els.confirm.hidden = false;
+    syncInert();
+    if (els.confirmCancel) els.confirmCancel.focus();
+  }
+
+  function cancelPending() {
+    pending = null;
+    if (els.confirm) els.confirm.hidden = true;
+    syncInert();
+  }
+
+  function confirmPending() {
+    if (!pending) return;
+    var request = pending;
+    var result = SJ.commitPackDecision(state, request, true, new Date());
+    pending = null;
+    if (els.confirm) els.confirm.hidden = true;
+    syncInert();
+    if (!result.wrote) return;
+    state = result.state;
+    if (request.action === "submit") {
+      feed.jobs = (feed.jobs || []).map(function (job) {
+        if (String(job.id) !== String(request.id)) return job;
+        return SJ.markSubmitted(job);
+      });
+    }
+    persist();
+    announce(request.action === "approve" ? "Approval saved" : "Marked submitted");
+    paint();
+    queueSync();
+  }
+
+  function onFilterClick(event) {
+    var button = event.target.closest("[data-facet]");
+    if (!button) return;
+    filters[button.getAttribute("data-facet")] = button.getAttribute("data-value");
+    salaryFor = null;
+    paint();
+  }
+
   function bind() {
-    els.filters.addEventListener("click", function (event) {
-      var button = event.target.closest("[data-facet]");
-      if (!button) return;
-      filters[button.getAttribute("data-facet")] = button.getAttribute("data-value");
-      salaryFor = null;
-      paint();
-    });
+    els.filters.addEventListener("click", onFilterClick);
+    if (els.quick) els.quick.addEventListener("click", onFilterClick);
+    if (els.tabs) {
+      els.tabs.addEventListener("click", function (event) {
+        var tab = event.target.closest("[data-tab]");
+        if (!tab) return;
+        view = tab.getAttribute("data-tab") === "applied" ? "applied" : "deck";
+        paint();
+      });
+    }
     els.menu.addEventListener("click", function (event) {
       var opener = event.target.closest("[data-open]");
       if (!opener) return;
@@ -747,7 +891,15 @@
       if (!button) return;
       act(button.getAttribute("data-action"));
     });
+    function onPackClick(event) {
+      var packBtn = event.target.closest("[data-pack-action]");
+      if (!packBtn) return false;
+      event.preventDefault();
+      requestPackAction(packBtn.getAttribute("data-pack-action"), packBtn);
+      return true;
+    }
     els.deck.addEventListener("click", function (event) {
+      if (onPackClick(event)) return;
       if (event.target.closest("[data-salary]")) {
         var role = event.target.closest(".role");
         var id = role ? role.getAttribute("data-id") : "";
@@ -763,10 +915,26 @@
       if (!card) return;
       openDetails(card.getAttribute("data-id"), details);
     });
+    if (els.details) {
+      els.details.addEventListener("click", function (event) {
+        onPackClick(event);
+      });
+    }
+    if (els.appliedView) {
+      els.appliedView.addEventListener("click", function (event) {
+        var opener = event.target.closest("[data-open]");
+        if (!opener) return;
+        openDetails(opener.getAttribute("data-open"), opener);
+      });
+    }
+    if (els.confirmOk) els.confirmOk.addEventListener("click", confirmPending);
+    if (els.confirmCancel) els.confirmCancel.addEventListener("click", cancelPending);
     document.addEventListener("click", function (event) {
       var closer = event.target.closest("[data-close]");
       if (!closer) return;
-      if (closer.getAttribute("data-close") === "menu") closeMenu();
+      var which = closer.getAttribute("data-close");
+      if (which === "menu") closeMenu();
+      else if (which === "confirm") cancelPending();
       else closeDetails();
     });
     document.addEventListener("change", onStatusChange);
@@ -799,6 +967,11 @@
     document.addEventListener("webkitfullscreenchange", onFullscreenChange);
     document.addEventListener("keydown", function (event) {
       if (event.key === "Escape") {
+        if (els.confirm && !els.confirm.hidden) {
+          event.preventDefault();
+          cancelPending();
+          return;
+        }
         if (els.details && !els.details.hidden) {
           event.preventDefault();
           closeDetails();
@@ -815,7 +988,7 @@
         }
         return;
       }
-      if (!els.menu.hidden || !els.details.hidden) return;
+      if (!els.menu.hidden || !els.details.hidden || (els.confirm && !els.confirm.hidden)) return;
       if (event.target.closest("input, select, textarea")) return;
       if (event.key === "ArrowLeft") act("skip");
       else if (event.key === "ArrowRight") act("save");
@@ -832,6 +1005,16 @@
       status: $("sync-status"),
       live: $("action-status"),
       goalCount: $("goal-count"),
+      goalRing: $("goal-ring"),
+      openLeft: $("open-left"),
+      goalValue: $("goal-ring-value"),
+      quick: $("quick-filters"),
+      tabs: document.querySelector(".view-tabs"),
+      appliedView: $("applied-view"),
+      confirm: $("confirm-sheet"),
+      confirmMessage: $("confirm-message"),
+      confirmOk: $("confirm-ok"),
+      confirmCancel: $("confirm-cancel"),
       filters: $("filters"),
       savedList: $("saved-list"),
       appliedList: $("applied-list"),
