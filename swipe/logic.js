@@ -332,6 +332,29 @@
     return typeof job.fitScore === "number" && job.fitScore === job.fitScore ? job.fitScore : -Infinity;
   }
 
+  function priorityRank(job) {
+    var letter = priorityLetter(job);
+    if (letter === "A") return 1;
+    if (letter === "B") return 2;
+    if (letter === "C") return 3;
+    return 4;
+  }
+
+  function packRank(job) {
+    var bucket = packBucket(job);
+    if (bucket === "ready") return 1;
+    if (bucket === "draft") return 2;
+    return 3;
+  }
+
+  function locationTierLabel(job) {
+    var tier = locationTier(job);
+    if (tier === 1) return "North PT";
+    if (tier === 2) return "Remote";
+    if (tier === 3) return "Lisbon";
+    return "Europe";
+  }
+
   function sortDeck(jobs) {
     return jobs
       .map(function (job, index) {
@@ -342,6 +365,10 @@
         if (tier) return tier;
         var score = scoreOf(b.job) - scoreOf(a.job);
         if (score) return score;
+        var prio = priorityRank(a.job) - priorityRank(b.job);
+        if (prio) return prio;
+        var pack = packRank(a.job) - packRank(b.job);
+        if (pack) return pack;
         return a.index - b.index;
       })
       .map(function (row) {
@@ -772,13 +799,19 @@
     } else {
       summary = body.join(" ");
     }
+    var structuredSummary = detailText(job.summary);
+    var structuredWhy = whyItems(job);
+    var structuredGaps = detailLines(job.gaps);
+    if (structuredSummary) summary = structuredSummary;
+    if (structuredWhy.length) why = structuredWhy.slice(0, 3);
+    if (structuredGaps.length) gaps = structuredGaps.slice(0, 2);
     var score = typeof job.fitScore === "number" ? job.fitScore : null;
     var labels = [];
     (Array.isArray(job.stack) ? job.stack : []).forEach(function (chip) {
       var text = shownText(chip);
       if (text) labels.push(text);
     });
-    if (!labels.length) labels = matchKeywords([job.title, job.fitNote].filter(Boolean).join("\n"));
+    if (!labels.length) labels = matchKeywords([job.title, job.summary, job.fitNote].filter(Boolean).join("\n"));
     var seen = {};
     var chips = [];
     labels.forEach(function (label) {
@@ -791,6 +824,7 @@
       if (a.profile === b.profile) return 0;
       return a.profile ? -1 : 1;
     });
+    var packUrlsObj = packUrls(job);
     return {
       title: shownText(job.title),
       company: shownText(job.company),
@@ -799,6 +833,18 @@
       date: recordedDate(job.postedAt || job.posted || job.seenAt),
       badge: score != null ? String(score) : priorityLetter(job),
       score: score,
+      priority: priorityLetter(job),
+      tier: locationTier(job),
+      tierLabel: locationTierLabel(job),
+      packStatus: packBucket(job),
+      packLabel: packLabel(job),
+      closed: isClosed(job),
+      source: shownText(job.source),
+      deadline: recordedDate(job.deadline),
+      seniority: detailText(job.seniority),
+      mode: displayMode(job.mode),
+      url: safeHttpUrl(job.url) || "",
+      hasPackLinks: !!(packUrlsObj.cvUrl || packUrlsObj.coverUrl || packUrlsObj.notesUrl || packUrlsObj.interviewUrl),
       summary: summary,
       chips: chips.slice(0, 8),
       why: why,
@@ -1013,6 +1059,8 @@
     return {
       cvUrl: pack ? safeHttpUrl(pack.cvUrl) : null,
       coverUrl: pack ? safeHttpUrl(pack.coverUrl) : null,
+      notesUrl: pack ? safeHttpUrl(pack.notesUrl) : null,
+      interviewUrl: pack ? safeHttpUrl(pack.interviewUrl) : null,
     };
   }
 
@@ -1031,6 +1079,20 @@
         '<a class="pack-link" data-pack="cover" href="' +
           escapeHtml(urls.coverUrl) +
           '" target="_blank" rel="noopener noreferrer">Cover note</a>'
+      );
+    }
+    if (urls.notesUrl) {
+      links.push(
+        '<a class="pack-link" data-pack="notes" href="' +
+          escapeHtml(urls.notesUrl) +
+          '" target="_blank" rel="noopener noreferrer">Notes</a>'
+      );
+    }
+    if (urls.interviewUrl) {
+      links.push(
+        '<a class="pack-link" data-pack="interview" href="' +
+          escapeHtml(urls.interviewUrl) +
+          '" target="_blank" rel="noopener noreferrer">Interview prep</a>'
       );
     }
     if (!links.length) return "";
@@ -1135,18 +1197,474 @@
     return String(due) < String(today);
   }
 
+  function followUpStatus(job, today) {
+    var due = followUpDue(job);
+    if (!due) return { due: "", state: "none", daysDelta: null, label: "" };
+    var dateLabel = recordedDate(due) || due;
+    var delta = daysBetween(today, due);
+    if (isFollowUpOverdue(due, today)) {
+      var late = delta != null ? Math.abs(delta) : 0;
+      return {
+        due: due,
+        state: "overdue",
+        daysDelta: delta,
+        label: late > 0 ? late + "d overdue · " + dateLabel : "Overdue · " + dateLabel,
+      };
+    }
+    if (delta === 0) {
+      return { due: due, state: "today", daysDelta: 0, label: "Due today · " + dateLabel };
+    }
+    return {
+      due: due,
+      state: "upcoming",
+      daysDelta: delta,
+      label: delta != null && delta > 0 ? "In " + delta + "d · " + dateLabel : dateLabel,
+    };
+  }
+
+  function deadlineStatus(job, today) {
+    var raw = isRecord(job) ? job.deadline : "";
+    var date = /^\d{4}-\d{2}-\d{2}$/.test(String(raw || "")) ? String(raw) : "";
+    if (!date) return { date: "", state: "none", daysLeft: null, label: "" };
+    var nice = recordedDate(date) || date;
+    var left = daysBetween(today, date);
+    if (left == null) return { date: date, state: "upcoming", daysLeft: null, label: nice };
+    if (left < 0) return { date: date, state: "passed", daysLeft: left, label: "Passed · " + nice };
+    if (left === 0) return { date: date, state: "urgent", daysLeft: 0, label: "Closes today" };
+    if (left <= 3) return { date: date, state: "urgent", daysLeft: left, label: left + "d left · " + nice };
+    if (left <= 7) return { date: date, state: "soon", daysLeft: left, label: left + "d left · " + nice };
+    return { date: date, state: "upcoming", daysLeft: left, label: nice };
+  }
+
+  function isApproved(state, jobId) {
+    var list = normalizeState(state).approved || [];
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i].id) === String(jobId)) return true;
+    }
+    return false;
+  }
+
+  function decisionOf(state, jobId, job) {
+    var key = String(jobId);
+    var map = decidedMap(normalizeState(state));
+    if (map[key]) return map[key];
+    if (isSubmittedStatus(job)) return "applied";
+    return "undecided";
+  }
+
+  function nextStepFor(job, state, today) {
+    if (!isRecord(job)) return { tone: "muted", label: "Review role", detail: "" };
+    var normalized = normalizeState(state);
+    var decision = decisionOf(normalized, job.id, job);
+    var fu = followUpStatus(job, today);
+    if (decision === "applied" && fu.state === "overdue") {
+      return {
+        tone: "danger",
+        label: "Follow up now",
+        detail: fu.label,
+      };
+    }
+    if (decision === "applied" && fu.state === "today") {
+      return {
+        tone: "warn",
+        label: "Follow up today",
+        detail: "Scheduled check-in today",
+      };
+    }
+    if (isClosed(job)) {
+      return {
+        tone: "muted",
+        label: "Closed role",
+        detail: "Posting marked closed",
+      };
+    }
+    if (decision === "applied") {
+      var appliedRec = null;
+      for (var i = 0; i < normalized.applied.length; i++) {
+        if (String(normalized.applied[i].id) === String(job.id)) {
+          appliedRec = normalized.applied[i];
+          break;
+        }
+      }
+      var statusName = appliedRec && appliedRec.status ? appliedRec.status : "submitted";
+      return {
+        tone: statusName === "offer" ? "success" : statusName === "interview" ? "accent" : "success",
+        label: "Status: " + statusName,
+        detail: fu.state === "upcoming" ? "Next follow-up " + fu.label : "Track updates in Applied",
+      };
+    }
+    if (isPackReady(job) && isApproved(normalized, job.id)) {
+      return {
+        tone: "accent",
+        label: "Approved · submit",
+        detail: "Open posting & confirm when submitted",
+      };
+    }
+    if (isPackReady(job)) {
+      return {
+        tone: "accent",
+        label: "Pack ready",
+        detail: "Review CV/cover & confirm to apply",
+      };
+    }
+    var dl = deadlineStatus(job, today);
+    if (dl.state === "urgent" || dl.state === "soon") {
+      return {
+        tone: "warn",
+        label: "Deadline soon",
+        detail: dl.label,
+      };
+    }
+    if (packBucket(job) === "draft") {
+      return {
+        tone: "muted",
+        label: "Pack in draft",
+        detail: "Review role or finish pack",
+      };
+    }
+    if (decision === "saved") {
+      return {
+        tone: "accent",
+        label: "Saved shortlist",
+        detail: "Review details or open posting",
+      };
+    }
+    var score = typeof job.fitScore === "number" ? job.fitScore : null;
+    if ((score != null && score >= 75) || priorityLetter(job) === "A") {
+      return {
+        tone: "accent",
+        label: "Priority match",
+        detail: "High-signal · save or view details",
+      };
+    }
+    return {
+      tone: "muted",
+      label: "Triage role",
+      detail: "Swipe right to save · left to skip",
+    };
+  }
+
+  function removeDecision(state, jobId, bucket, now) {
+    if (bucket !== "saved" && bucket !== "applied" && bucket !== "skipped") return normalizeState(state);
+    var next = normalizeState(clone(state));
+    var before = next[bucket].length;
+    next[bucket] = withoutId(next[bucket], jobId);
+    if (next[bucket].length === before) return normalizeState(state);
+    next.updatedAt = lisbonStamp(now || new Date());
+    return next;
+  }
+
+  function resetSkipped(state, now) {
+    var next = normalizeState(clone(state));
+    var count = next.skipped.length;
+    if (!count) return { state: normalizeState(state), count: 0 };
+    next.skipped = [];
+    next.updatedAt = lisbonStamp(now || new Date());
+    return { state: next, count: count };
+  }
+
+  function stateBodyForDiff(value) {
+    var s = normalizeState(value);
+    var copy = clone(s);
+    delete copy.updatedAt;
+    return copy;
+  }
+
+  function countBucketDiff(baseList, currList) {
+    var b = byId(baseList || []);
+    var c = byId(currList || []);
+    var diff = 0;
+    Object.keys(c).forEach(function (key) {
+      if (!(key in b) || !sameJson(b[key], c[key])) diff += 1;
+    });
+    Object.keys(b).forEach(function (key) {
+      if (!(key in c)) diff += 1;
+    });
+    return diff;
+  }
+
+  function pendingSyncSummary(base, state) {
+    var b = normalizeState(base);
+    var s = normalizeState(state);
+    var saved = countBucketDiff(b.saved, s.saved);
+    var applied = countBucketDiff(b.applied, s.applied);
+    var skipped = countBucketDiff(b.skipped, s.skipped);
+    var approved = countBucketDiff(b.approved, s.approved);
+    var changes = saved + applied + skipped + approved;
+    var dirty = changes > 0 || !sameJson(stateBodyForDiff(b), stateBodyForDiff(s));
+    var parts = [];
+    if (saved) parts.push(saved + " saved");
+    if (applied) parts.push(applied + " applied");
+    if (approved) parts.push(approved + " approved");
+    if (skipped) parts.push(skipped + " skipped");
+    var label = parts.length ? parts.join(", ") : dirty ? "tracker metadata" : "up to date";
+    return {
+      dirty: dirty,
+      changes: changes || (dirty ? 1 : 0),
+      saved: saved,
+      applied: applied,
+      skipped: skipped,
+      approved: approved,
+      label: label,
+    };
+  }
+
+  function mutationConfirmationFor(action, payload) {
+    payload = isRecord(payload) ? payload : {};
+    if (action === "sync") {
+      var summary = payload.summary || "";
+      return {
+        action: "sync",
+        tone: "accent",
+        message: summary
+          ? "Sync local changes to GitHub progress-sync? (" + summary + ")"
+          : "Sync local job-hunt state with GitHub progress-sync?",
+        confirmLabel: "Sync now",
+        cancelLabel: "Cancel",
+      };
+    }
+    if (action === "status") {
+      if (!payload.id || STATUSES.indexOf(payload.status) === -1) return null;
+      var role = shownText(payload.title) || "this role";
+      var company = shownText(payload.company) || "this company";
+      return {
+        action: "status",
+        id: String(payload.id),
+        status: payload.status,
+        tone: payload.status === "rejected" ? "danger" : "accent",
+        message: "Update status for " + role + " at " + company + " to \"" + payload.status + "\"?",
+        confirmLabel: "Update status",
+        cancelLabel: "Cancel",
+      };
+    }
+    if (action === "remove-saved") {
+      if (!payload.id) return null;
+      var savedRole = shownText(payload.title) || "this role";
+      var savedCo = shownText(payload.company) || "this company";
+      return {
+        action: "remove-saved",
+        id: String(payload.id),
+        tone: "danger",
+        message: "Remove " + savedRole + " at " + savedCo + " from Saved and return it to the deck?",
+        confirmLabel: "Remove",
+        cancelLabel: "Cancel",
+      };
+    }
+    if (action === "remove-applied") {
+      if (!payload.id) return null;
+      var appRole = shownText(payload.title) || "this role";
+      var appCo = shownText(payload.company) || "this company";
+      return {
+        action: "remove-applied",
+        id: String(payload.id),
+        tone: "danger",
+        message: "Remove " + appRole + " at " + appCo + " from Applied tracker?",
+        confirmLabel: "Remove",
+        cancelLabel: "Cancel",
+      };
+    }
+    if (action === "reset-skipped") {
+      var count = typeof payload.count === "number" ? payload.count : 0;
+      if (count <= 0) return null;
+      return {
+        action: "reset-skipped",
+        count: count,
+        tone: "danger",
+        message: "Restore " + count + " skipped " + (count === 1 ? "role" : "roles") + " back into the review deck?",
+        confirmLabel: "Restore",
+        cancelLabel: "Cancel",
+      };
+    }
+    return null;
+  }
+
+  function commitMutation(state, pending, confirmed, now) {
+    if (confirmed !== true || !isRecord(pending)) {
+      return { state: state, wrote: false };
+    }
+    if (pending.action === "approve" || pending.action === "submit") {
+      return commitPackDecision(state, pending, true, now);
+    }
+    if (pending.action === "status") {
+      if (!pending.id || STATUSES.indexOf(pending.status) === -1) return { state: state, wrote: false };
+      var before = JSON.stringify(state);
+      var updated = setAppliedStatus(state, pending.id, pending.status, now);
+      if (JSON.stringify(updated) === before) return { state: state, wrote: false };
+      return { state: updated, wrote: true, id: String(pending.id), status: pending.status };
+    }
+    if (pending.action === "remove-saved") {
+      var afterSaved = removeDecision(state, pending.id, "saved", now);
+      if (sameJson(afterSaved, normalizeState(state))) return { state: state, wrote: false };
+      return { state: afterSaved, wrote: true, id: String(pending.id) };
+    }
+    if (pending.action === "remove-applied") {
+      var afterApplied = removeDecision(state, pending.id, "applied", now);
+      if (sameJson(afterApplied, normalizeState(state))) return { state: state, wrote: false };
+      return { state: afterApplied, wrote: true, id: String(pending.id) };
+    }
+    if (pending.action === "reset-skipped") {
+      var reset = resetSkipped(state, now);
+      if (!reset.count) return { state: state, wrote: false };
+      return { state: reset.state, wrote: true, count: reset.count };
+    }
+    return { state: state, wrote: false };
+  }
+
+  function searchMatches(job, query) {
+    var needle = foldLocation(query).trim();
+    if (!needle) return true;
+    var haystack = foldLocation(
+      [
+        job.title,
+        job.company,
+        job.locationLabel,
+        job.place,
+        job.mode,
+        job.source,
+        job.seniority,
+        job.summary,
+        job.fitNote,
+        Array.isArray(job.stack) ? job.stack.join(" ") : "",
+      ]
+        .filter(Boolean)
+        .join(" ")
+    );
+    var terms = needle.split(/\s+/).filter(Boolean);
+    return terms.every(function (term) {
+      return haystack.indexOf(term) !== -1;
+    });
+  }
+
+  function searchAndFilterJobs(jobs, state, filters, today) {
+    filters = filters || {};
+    var normalized = normalizeState(state);
+    var bucketFilter = filters.bucket || "all";
+    var tierFilter = filters.tier || "all";
+    var query = filters.query || "";
+    var sort = filters.sort || "recommended";
+
+    var rows = [];
+    (jobs || []).forEach(function (job, index) {
+      if (!isRecord(job) || job.id == null) return;
+      if (!passesClosed(job, filters)) return;
+      if (!matchesPackFilter(job, filters)) return;
+      if (!matchesFilters(job, filters)) return;
+      var decision = decisionOf(normalized, job.id, job);
+      if (bucketFilter !== "all" && decision !== bucketFilter) return;
+      if (tierFilter !== "all" && String(locationTier(job)) !== String(tierFilter)) return;
+      if (query && !searchMatches(job, query)) return;
+      rows.push({
+        job: job,
+        decision: decision,
+        followUp: followUpStatus(job, today),
+        deadline: deadlineStatus(job, today),
+        index: index,
+      });
+    });
+
+    rows.sort(function (a, b) {
+      if (sort === "fit") {
+        var score = scoreOf(b.job) - scoreOf(a.job);
+        if (score) return score;
+        var prio = priorityRank(a.job) - priorityRank(b.job);
+        if (prio) return prio;
+        var tier = locationTier(a.job) - locationTier(b.job);
+        if (tier) return tier;
+        return a.index - b.index;
+      }
+      if (sort === "deadline") {
+        var ad = a.deadline.date || "9999-99-99";
+        var bd = b.deadline.date || "9999-99-99";
+        if (ad !== bd) return ad < bd ? -1 : 1;
+        return a.index - b.index;
+      }
+      if (sort === "followup") {
+        var ao = a.followUp.state === "overdue" ? 0 : a.followUp.state === "today" ? 1 : a.followUp.due ? 2 : 3;
+        var bo = b.followUp.state === "overdue" ? 0 : b.followUp.state === "today" ? 1 : b.followUp.due ? 2 : 3;
+        if (ao !== bo) return ao - bo;
+        if (a.followUp.due && b.followUp.due && a.followUp.due !== b.followUp.due) {
+          return a.followUp.due < b.followUp.due ? -1 : 1;
+        }
+        return a.index - b.index;
+      }
+      var rTier = locationTier(a.job) - locationTier(b.job);
+      if (rTier) return rTier;
+      var rScore = scoreOf(b.job) - scoreOf(a.job);
+      if (rScore) return rScore;
+      var rPrio = priorityRank(a.job) - priorityRank(b.job);
+      if (rPrio) return rPrio;
+      var rPack = packRank(a.job) - packRank(b.job);
+      if (rPack) return rPack;
+      return a.index - b.index;
+    });
+
+    return rows;
+  }
+
+  function summaryStats(jobs, state, today, goal) {
+    var list = Array.isArray(jobs) ? jobs : [];
+    var normalized = normalizeState(state);
+    var ring = goalRing(list, normalized, today, goal);
+    var openCount = 0;
+    var closedCount = 0;
+    var readyPackCount = 0;
+    list.forEach(function (job) {
+      if (!isRecord(job) || job.id == null) return;
+      if (isClosed(job)) {
+        closedCount += 1;
+      } else {
+        openCount += 1;
+        if (isPackReady(job) && !isSubmittedStatus(job)) readyPackCount += 1;
+      }
+    });
+    var applied = appliedRoles(list, normalized, today);
+    var overdueCount = 0;
+    var dueTodayCount = 0;
+    applied.forEach(function (row) {
+      if (row.overdue) overdueCount += 1;
+      else if (row.followUpDue && row.followUpDue === today) dueTodayCount += 1;
+    });
+    var savedCount = jobsByIds(list, normalized.saved).length;
+    var skippedCount = jobsByIds(list, normalized.skipped).length;
+    var approvedCount = jobsByIds(list, normalized.approved).length;
+    return {
+      ring: ring,
+      openCount: openCount,
+      closedCount: closedCount,
+      savedCount: savedCount,
+      appliedCount: applied.length,
+      overdueCount: overdueCount,
+      dueTodayCount: dueTodayCount,
+      readyPackCount: readyPackCount,
+      skippedCount: skippedCount,
+      approvedCount: approvedCount,
+    };
+  }
+
   function followUpHtml(job, today) {
     var due = followUpDue(job);
     if (!due) return "";
     var label = recordedDate(due) || due;
+    var delta = daysBetween(today, due);
     if (isFollowUpOverdue(due, today)) {
+      var lateText = delta != null && delta < 0 ? ' <span class="follow-up-delta">' + Math.abs(delta) + "d late</span>" : "";
       return (
         '<p class="follow-up is-overdue">Follow up ' +
         escapeHtml(label) +
-        ' <span class="overdue-pill">Overdue</span></p>'
+        ' <span class="overdue-pill">Overdue</span>' +
+        lateText +
+        "</p>"
       );
     }
-    return '<p class="follow-up">Follow up ' + escapeHtml(label) + "</p>";
+    if (delta === 0) {
+      return (
+        '<p class="follow-up is-due-today">Follow up ' +
+        escapeHtml(label) +
+        ' <span class="due-today-pill">Due today</span></p>'
+      );
+    }
+    var soonText = delta != null && delta > 0 ? ' <span class="follow-up-delta">in ' + delta + "d</span>" : "";
+    return '<p class="follow-up">Follow up ' + escapeHtml(label) + soonText + "</p>";
   }
 
   function appliedRoles(jobs, state, today) {
@@ -1183,8 +1701,34 @@
 
   function appliedViewHtml(jobs, state, today) {
     var rows = appliedRoles(jobs, state, today);
-    if (!rows.length) return '<p class="list-empty">No submitted roles yet.</p>';
+    if (!rows.length) {
+      return (
+        '<div class="empty-panel">' +
+        '<p class="list-empty-title">No submitted roles yet</p>' +
+        '<p class="list-empty">Swipe up on a card or confirm "I submitted it" on a ready pack to track follow-ups here.</p>' +
+        "</div>"
+      );
+    }
+    var overdueCount = 0;
+    var dueTodayCount = 0;
+    rows.forEach(function (row) {
+      if (row.overdue) overdueCount += 1;
+      else if (row.followUpDue && row.followUpDue === today) dueTodayCount += 1;
+    });
+    var banner = "";
+    if (overdueCount > 0 || dueTodayCount > 0) {
+      var parts = [];
+      if (overdueCount > 0) parts.push(overdueCount + " overdue");
+      if (dueTodayCount > 0) parts.push(dueTodayCount + " due today");
+      banner =
+        '<div class="pipeline-alert' +
+        (overdueCount > 0 ? " is-danger" : " is-warn") +
+        '" role="status"><strong>Follow-ups need attention</strong><span>' +
+        escapeHtml(parts.join(" · ")) +
+        "</span></div>";
+    }
     return (
+      banner +
       '<div class="applied-view-list">' +
       rows
         .map(function (row) {
@@ -1194,17 +1738,59 @@
           var where = whereLine(job);
           var meta = company;
           if (where) meta = meta ? meta + " · " + where : where;
+          var badge =
+            typeof job.fitScore === "number"
+              ? '<span class="mini-fit">' + escapeHtml(String(job.fitScore)) + "%</span>"
+              : priorityLetter(job)
+                ? '<span class="mini-fit">P' + escapeHtml(priorityLetter(job)) + "</span>"
+                : "";
+          var statusSelect = "";
+          if (row.record && row.record.status) {
+            statusSelect =
+              '<label class="inline-status"><span>Status</span><select data-status="' +
+              escapeHtml(job.id) +
+              '">' +
+              STATUSES.map(function (name) {
+                return (
+                  '<option value="' +
+                  name +
+                  '"' +
+                  (row.record.status === name ? " selected" : "") +
+                  ">" +
+                  name +
+                  "</option>"
+                );
+              }).join("") +
+              "</select></label>";
+          }
+          var packs = packLinksHtml(job);
+          var url = safeHttpUrl(job.url);
+          var openLink = url
+            ? '<a class="row-ext-link" href="' +
+              escapeHtml(url) +
+              '" target="_blank" rel="noopener noreferrer">Posting ↗</a>'
+            : "";
+          var foot =
+            statusSelect || openLink
+              ? '<div class="applied-card-foot">' + statusSelect + openLink + "</div>"
+              : "";
           return (
-            '<article class="applied-card" data-id="' +
+            '<article class="applied-card' +
+            (row.overdue ? " is-overdue-card" : row.followUpDue === today ? " is-today-card" : "") +
+            '" data-id="' +
             escapeHtml(job.id) +
-            '"><button type="button" class="list-open" data-open="' +
+            '"><div class="applied-card-top"><button type="button" class="list-open" data-open="' +
             escapeHtml(job.id) +
             '"><strong>' +
             escapeHtml(title) +
             "</strong>" +
             (meta ? "<span>" + escapeHtml(meta) + "</span>" : "") +
             "</button>" +
+            badge +
+            "</div>" +
             followUpHtml(job, today) +
+            packs +
+            foot +
             "</article>"
           );
         })
@@ -1271,6 +1857,11 @@
     matchesFilters: matchesFilters,
     facetOptions: facetOptions,
     locationTier: locationTier,
+    locationTierLabel: locationTierLabel,
+    priorityLetter: priorityLetter,
+    isClosed: isClosed,
+    isApproved: isApproved,
+    decisionOf: decisionOf,
     packBucket: packBucket,
     PACK_FILTERS: PACK_FILTERS,
     CLOSED_FILTERS: CLOSED_FILTERS,
@@ -1278,6 +1869,8 @@
     jobsByIds: jobsByIds,
     decide: decide,
     setAppliedStatus: setAppliedStatus,
+    removeDecision: removeDecision,
+    resetSkipped: resetSkipped,
     todayCount: todayCount,
     goalOf: goalOf,
     goalRing: goalRing,
@@ -1287,13 +1880,21 @@
     packLinksHtml: packLinksHtml,
     packActionsHtml: packActionsHtml,
     confirmationFor: confirmationFor,
+    mutationConfirmationFor: mutationConfirmationFor,
     commitPackDecision: commitPackDecision,
+    commitMutation: commitMutation,
+    pendingSyncSummary: pendingSyncSummary,
     markSubmitted: markSubmitted,
     followUpDue: followUpDue,
     isFollowUpOverdue: isFollowUpOverdue,
+    followUpStatus: followUpStatus,
+    deadlineStatus: deadlineStatus,
+    nextStepFor: nextStepFor,
     followUpHtml: followUpHtml,
     appliedRoles: appliedRoles,
     appliedViewHtml: appliedViewHtml,
+    searchAndFilterJobs: searchAndFilterJobs,
+    summaryStats: summaryStats,
     safeHttpUrl: safeHttpUrl,
     salaryText: salaryText,
     shownText: shownText,
