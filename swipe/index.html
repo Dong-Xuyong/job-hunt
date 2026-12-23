@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="description" content="Jobs — review one role at a time. Skip, save, or swipe up to mark applied." />
+  <meta name="description" content="Swipe Jobs — triage GenAI &amp; RAG roles, track follow-ups, and review application packs." />
   <meta name="theme-color" content="#f6f4ef" />
   <title>Jobs</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💼</text></svg>" />
@@ -13,56 +13,123 @@
   <script src="../dong-ui/theme.js"></script>
   <link rel="stylesheet" href="../dong-ui/theme.css?v=1" />
   <link rel="stylesheet" href="/ui/shell.css?v=1" />
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body class="dx">
   <div class="swipe-app" id="swipe-app">
     <a class="skip-link" href="#deck">Skip to the role</a>
-    <header class="dx-header">
-      <h1 class="dx-title"><a class="dx-title-link" href="https://dong-xuyong.github.io/" aria-label="Back to apps hub">Jobs</a></h1>
+    <header class="dong-topbar nav-glass dx-header">
+      <div class="topbar-brand">
+        <a class="hub-back ui-chip" href="https://dong-xuyong.github.io/" aria-label="Back to apps hub">← Hub</a>
+        <h1 class="dx-title"><a class="dx-title-link" href="https://dong-xuyong.github.io/" aria-label="Back to apps hub">Jobs</a></h1>
+        <span id="feed-pill" class="ui-chip feed-pill" hidden>Private</span>
+      </div>
       <div class="dx-actions">
-        <button type="button" id="menu-btn" class="icon-btn" aria-label="Menu" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-sheet">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <button type="button" id="btn-connect" class="ui-btn ui-btn-ghost sync-pill">Connect</button>
+        <button type="button" id="menu-btn" class="icon-btn" aria-label="Filters and menu" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-sheet">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+          <span id="menu-dot" class="btn-dot" hidden></span>
         </button>
-        <button type="button" id="btn-connect" class="text-btn">Connect</button>
-        <button type="button" data-dong-theme-toggle aria-label="Toggle color theme"></button>
       </div>
     </header>
 
     <main id="main" class="dx-main swipe-main">
       <p id="sync-status" class="visually-hidden" aria-live="polite"></p>
       <p id="action-status" class="visually-hidden" aria-live="polite"></p>
-      <div class="stage">
-        <div class="stage-bar">
-          <div class="goal-block">
-          <div class="goal-ring" id="goal-ring" role="img" aria-label="0 of 15 open roles reviewed today. 0 open roles left.">
-            <svg viewBox="0 0 36 36" aria-hidden="true">
-              <circle class="goal-ring-track" cx="18" cy="18" r="15.5" fill="none" stroke-width="3"></circle>
-              <circle id="goal-ring-value" class="goal-ring-value" cx="18" cy="18" r="15.5" fill="none" stroke-width="3" stroke-linecap="round"></circle>
-            </svg>
-            <span id="goal-count">0/15</span>
+
+      <div class="workspace-grid">
+        <div class="stage">
+          <div class="stage-bar">
+            <div class="goal-block">
+              <div class="goal-ring" id="goal-ring" role="img" aria-label="0 of 15 open roles reviewed today. 0 open roles left.">
+                <svg viewBox="0 0 36 36" aria-hidden="true">
+                  <circle class="goal-ring-track" cx="18" cy="18" r="15.5" fill="none" stroke-width="3"></circle>
+                  <circle id="goal-ring-value" class="goal-ring-value" cx="18" cy="18" r="15.5" fill="none" stroke-width="3" stroke-linecap="round"></circle>
+                </svg>
+                <span id="goal-count">0/15</span>
+              </div>
+              <span id="open-left" class="open-left">0 open</span>
+            </div>
+
+            <div class="view-tabs" role="tablist" aria-label="Jobs views">
+              <button type="button" class="tab ui-chip is-on" data-tab="deck" role="tab" aria-selected="true">Deck</button>
+              <button type="button" class="tab ui-chip" data-tab="list" role="tab" aria-selected="false">List</button>
+              <button type="button" class="tab ui-chip" data-tab="saved" role="tab" aria-selected="false">Saved <span id="tab-saved-count" class="tab-badge" hidden>0</span></button>
+              <button type="button" class="tab ui-chip" data-tab="applied" role="tab" aria-selected="false">Applied <span id="tab-applied-count" class="tab-badge" hidden>0</span></button>
+            </div>
+
+            <button type="button" id="fullscreen-btn" class="icon-btn jobs-fullscreen-btn" aria-pressed="false" aria-label="Full screen">
+              <svg class="fs-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+              <span class="fs-label">Full screen</span>
+            </button>
           </div>
-          <span id="open-left" class="open-left">0 open</span>
+
+          <button type="button" id="attention-banner" class="attention-banner ui-card" hidden></button>
+
+          <div id="quick-filters" class="quick-filters ui-card"></div>
+
+          <div id="list-toolbar" class="list-toolbar ui-card" hidden>
+            <div class="list-search-row">
+              <label class="search-wrap" for="list-search">
+                <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input type="search" id="list-search" class="list-search" placeholder="Search role, company, skill…" autocomplete="off" />
+              </label>
+              <label class="sort-wrap">
+                <span class="visually-hidden">Sort roles</span>
+                <select id="list-sort" class="list-sort" aria-label="Sort roles">
+                  <option value="recommended">Recommended</option>
+                  <option value="fit">Best fit</option>
+                  <option value="deadline">Deadline</option>
+                  <option value="followup">Follow-up due</option>
+                </select>
+              </label>
+            </div>
+            <div id="list-buckets" class="bucket-pills" role="group" aria-label="Filter by status"></div>
           </div>
-          <div class="view-tabs" role="tablist" aria-label="Jobs views">
-            <button type="button" class="tab is-on" data-tab="deck" role="tab" aria-selected="true">Deck</button>
-            <button type="button" class="tab" data-tab="applied" role="tab" aria-selected="false">Applied</button>
+
+          <div id="list-view" class="panel-view ui-card" hidden></div>
+          <div id="saved-view" class="panel-view ui-card" hidden></div>
+          <div id="applied-view" class="applied-view ui-card" hidden></div>
+
+          <div id="goal-gate" class="goal-gate" hidden>
+            <div class="goal-gate-card ui-card">
+              <span class="goal-gate-icon" aria-hidden="true">✦</span>
+              <p id="goal-gate-title" class="goal-gate-title">Daily goal complete. 15/15.</p>
+              <p id="goal-gate-sub" class="goal-gate-sub">Nice pace. Review your Saved shortlist, check Applied follow-ups, or keep triaging.</p>
+              <div class="goal-gate-actions">
+                <button type="button" id="review-more" class="ui-btn dx-btn review-more">Review more</button>
+                <button type="button" id="gate-open-saved" class="ui-btn ui-btn-ghost dx-btn dx-btn--ghost">View Saved</button>
+              </div>
+            </div>
           </div>
-          <button type="button" id="fullscreen-btn" class="icon-btn jobs-fullscreen-btn" aria-pressed="false" aria-label="Full screen">Full screen</button>
+
+          <div id="deck" class="deck" tabindex="-1"></div>
+
+          <div id="actions" class="actions">
+            <button type="button" class="ui-btn ui-btn-ghost dx-btn dx-btn--ghost action-skip" data-action="skip" aria-label="Skip role">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              <span>Skip</span>
+            </button>
+            <button type="button" id="undo-btn" class="ui-btn ui-btn-ghost action-util" disabled aria-label="Undo last swipe" title="Undo (Z)">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+              <span>Undo</span>
+            </button>
+            <button type="button" id="dock-details-btn" class="ui-btn ui-btn-ghost action-util" aria-label="Open role details" title="Details (D)">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>
+              <span>Details</span>
+            </button>
+            <button type="button" class="ui-btn dx-btn action-save" data-action="save" aria-label="Save role">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+              <span>Save</span>
+            </button>
+          </div>
+          <p id="gesture-hint" class="gesture-hint" aria-hidden="true">Swipe ← Skip · ↑ Applied · → Save</p>
         </div>
-        <div id="quick-filters" class="quick-filters"></div>
-        <div id="applied-view" class="applied-view" hidden></div>
-        <div id="goal-gate" class="goal-gate" hidden>
-          <p id="goal-gate-title" class="goal-gate-title">Daily goal complete. 15/15.</p>
-          <button type="button" id="review-more" class="dx-btn review-more">Review more</button>
-        </div>
-        <div id="deck" class="deck" tabindex="-1"></div>
-        <div id="actions" class="actions">
-          <button type="button" class="dx-btn dx-btn--ghost" data-action="skip">Skip</button>
-          <button type="button" class="dx-btn" data-action="save">Save</button>
-        </div>
+
+        <aside id="pulse-rail" class="pulse-rail" aria-label="Job hunt pulse"></aside>
       </div>
-      <div id="celebrate" class="celebrate" hidden role="status">
+
+      <div id="celebrate" class="celebrate ui-card" hidden role="status">
         <strong>15/15</strong>
         <span>Daily goal complete</span>
       </div>
@@ -71,14 +138,18 @@
 
   <div id="menu-sheet" class="sheet" hidden>
     <button type="button" class="sheet-backdrop" data-close="menu" aria-label="Close menu"></button>
-    <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+    <div class="sheet-panel ui-card" role="dialog" aria-modal="true" aria-labelledby="menu-title">
       <div class="sheet-head">
-        <h2 id="menu-title">Menu</h2>
+        <h2 id="menu-title">Filters &amp; Tools</h2>
         <button type="button" class="icon-btn sheet-close" data-close="menu" aria-label="Close menu">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
         </button>
       </div>
       <div id="filters" class="filters"></div>
+      <div class="menu-tools">
+        <button type="button" id="btn-clear-filters" class="ui-btn ui-btn-ghost tool-btn" hidden>Reset filters</button>
+        <button type="button" id="btn-reset-skipped" class="ui-btn ui-btn-ghost tool-btn tool-btn--warn" hidden>Restore skipped roles</button>
+      </div>
       <section aria-labelledby="saved-heading">
         <h3 id="saved-heading">Saved</h3>
         <div id="saved-list"></div>
@@ -91,7 +162,7 @@
       <p id="menu-note" class="fine"></p>
       <p id="menu-sync" class="fine"></p>
       <p class="menu-links">
-        <a href="../">Shortlist</a>
+        <a href="../">Shortlist board ↗</a>
         <button type="button" id="btn-export" class="link-btn">Export state JSON</button>
       </p>
     </div>
@@ -99,19 +170,25 @@
 
   <div id="confirm-sheet" class="sheet confirm-sheet" hidden>
     <button type="button" class="sheet-backdrop" data-close="confirm" aria-label="Cancel"></button>
-    <div class="sheet-panel confirm-panel" role="dialog" aria-modal="true" aria-labelledby="confirm-message">
+    <div class="sheet-panel confirm-panel ui-card" role="dialog" aria-modal="true" aria-labelledby="confirm-message">
+      <div class="confirm-badge" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4M12 16h.01"/></svg>
+        <span>Confirm action</span>
+      </div>
       <p id="confirm-message"></p>
+      <p id="confirm-detail" class="confirm-detail" hidden></p>
       <div class="confirm-actions">
-        <button type="button" id="confirm-cancel" class="dx-btn dx-btn--ghost">Cancel</button>
-        <button type="button" id="confirm-ok" class="dx-btn">Confirm</button>
+        <button type="button" id="confirm-cancel" class="ui-btn ui-btn-ghost dx-btn dx-btn--ghost">Cancel</button>
+        <button type="button" id="confirm-ok" class="ui-btn dx-btn">Confirm</button>
       </div>
     </div>
   </div>
 
   <div id="details-sheet" class="sheet" hidden>
     <button type="button" class="sheet-backdrop" data-close="details" aria-label="Close details"></button>
-    <div class="sheet-panel details-panel" role="dialog" aria-modal="true" aria-labelledby="details-title">
+    <div class="sheet-panel details-panel ui-card" role="dialog" aria-modal="true" aria-labelledby="details-title">
       <div class="sheet-head">
+        <div id="details-head-meta" class="details-head-meta"></div>
         <button type="button" class="icon-btn sheet-close" data-close="details" aria-label="Close details">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
         </button>
@@ -122,7 +199,7 @@
   </div>
 
   <script src="../dong-ui/gh-sync.js?v=1"></script>
-  <script src="logic.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <script src="logic.js?v=7"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

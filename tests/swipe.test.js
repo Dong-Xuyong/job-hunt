@@ -332,9 +332,18 @@ assert.strictEqual(swipeCss.indexOf("fit-note-full"), -1);
 assert.ok(swipeHtml.indexOf("details-panel") !== -1);
 assert.ok(swipeHtml.indexOf('class="details-scroll"') !== -1);
 assert.ok(swipeHtml.indexOf('id="details-apply"') !== -1);
-assert.ok(swipeHtml.indexOf("styles.css?v=6") !== -1);
-assert.ok(swipeHtml.indexOf("logic.js?v=6") !== -1);
-assert.ok(swipeHtml.indexOf("app.js?v=6") !== -1);
+assert.ok(swipeHtml.indexOf("styles.css?v=7") !== -1);
+assert.ok(swipeHtml.indexOf("logic.js?v=7") !== -1);
+assert.ok(swipeHtml.indexOf("app.js?v=7") !== -1);
+assert.strictEqual(swipeHtml.indexOf("data-dong-theme-toggle"), -1);
+assert.ok(swipeHtml.indexOf("../dong-ui/theme.js") !== -1);
+assert.ok(swipeHtml.indexOf("dong-topbar nav-glass") !== -1);
+assert.ok(swipeHtml.indexOf("← Hub") !== -1);
+assert.ok(swipeHtml.indexOf('data-tab="list"') !== -1);
+assert.ok(swipeHtml.indexOf('data-tab="saved"') !== -1);
+assert.ok(swipeHtml.indexOf('id="undo-btn"') !== -1);
+assert.ok(swipeHtml.indexOf('id="attention-banner"') !== -1);
+assert.ok(swipeHtml.indexOf('id="pulse-rail"') !== -1);
 assert.ok(swipeCss.indexOf(".goal-ring") !== -1);
 assert.ok(swipeCss.indexOf(".closed-badge") !== -1);
 assert.ok(swipeCss.indexOf(".follow-up.is-overdue") !== -1);
@@ -868,4 +877,174 @@ for (var deckIndex = 1; deckIndex < publicDeck.length; deckIndex++) {
   assert.ok(prevTier <= nextTier, publicDeck[deckIndex - 1].id + " before " + publicDeck[deckIndex].id);
 }
 
-console.log("swipe.test.js: ok (" + feed.jobs.length + " public roles)");
+// --- Overhaul tests: follow-up status, deadlines, next steps, structured cardModel, list search/sort, save/sync gates ---
+
+// 1. Follow-up status & due-today rendering
+var fuOverdue = SJ.followUpStatus({ followUpDue: "2026-12-10" }, "2026-12-17");
+assert.strictEqual(fuOverdue.state, "overdue");
+assert.strictEqual(fuOverdue.daysDelta, -7);
+assert.ok(fuOverdue.label.indexOf("7d overdue") !== -1);
+
+var fuToday = SJ.followUpStatus({ followUpDue: "2026-12-17" }, "2026-12-17");
+assert.strictEqual(fuToday.state, "today");
+assert.strictEqual(fuToday.daysDelta, 0);
+var fuTodayHtml = SJ.followUpHtml({ followUpDue: "2026-12-17" }, "2026-12-17");
+assert.ok(fuTodayHtml.indexOf("is-due-today") !== -1);
+assert.ok(fuTodayHtml.indexOf("Due today") !== -1);
+assert.strictEqual(fuTodayHtml.indexOf("is-overdue"), -1);
+
+var fuUpcoming = SJ.followUpStatus({ followUpDue: "2026-12-21" }, "2026-12-17");
+assert.strictEqual(fuUpcoming.state, "upcoming");
+assert.strictEqual(fuUpcoming.daysDelta, 4);
+assert.strictEqual(SJ.followUpStatus({ followUpDue: "invalid" }, "2026-12-17").state, "none");
+
+// 2. Deadline status
+assert.strictEqual(SJ.deadlineStatus({ deadline: "2026-12-18" }, "2026-12-17").state, "urgent");
+assert.strictEqual(SJ.deadlineStatus({ deadline: "2026-12-23" }, "2026-12-17").state, "soon");
+assert.strictEqual(SJ.deadlineStatus({ deadline: "2027-01-15" }, "2026-12-17").state, "upcoming");
+assert.strictEqual(SJ.deadlineStatus({ deadline: "2026-12-10" }, "2026-12-17").state, "passed");
+
+// 3. Actionable next-step guidance per role
+var nsState = SJ.emptyState();
+nsState.applied = [{ id: "app-late", appliedOn: "2026-12-01", status: "applied", updatedAt: "2026-12-01T10:00:00+00:00" }];
+nsState.approved = [{ id: "pack-ok", at: "2026-12-15T10:00:00+00:00" }];
+nsState.saved = [{ id: "saved-role", savedAt: "2026-12-15T10:00:00+00:00", updatedAt: "2026-12-15T10:00:00+00:00" }];
+assert.strictEqual(
+  SJ.nextStepFor({ id: "app-late", followUpDue: "2026-12-10" }, nsState, "2026-12-17").tone,
+  "danger"
+);
+assert.strictEqual(
+  SJ.nextStepFor({ id: "closed-one", closed: true }, nsState, "2026-12-17").label,
+  "Closed role"
+);
+assert.strictEqual(
+  SJ.nextStepFor({ id: "pack-ok", packStatus: "ready" }, nsState, "2026-12-17").label,
+  "Approved · submit"
+);
+assert.strictEqual(
+  SJ.nextStepFor({ id: "pack-new", packStatus: "ready" }, nsState, "2026-12-17").label,
+  "Pack ready"
+);
+assert.strictEqual(
+  SJ.nextStepFor({ id: "soon-dl", deadline: "2026-12-19" }, nsState, "2026-12-17").label,
+  "Deadline soon"
+);
+assert.strictEqual(
+  SJ.nextStepFor({ id: "saved-role" }, nsState, "2026-12-17").label,
+  "Saved shortlist"
+);
+
+// 4. Structured cardModel fields (private feed rich fields without breaking fitNote fallback)
+var structuredCard = SJ.cardModel({
+  title: "RAG Systems Engineer",
+  company: "Braga AI",
+  locationLabel: "Braga · Hybrid",
+  mode: "hybrid",
+  fitScore: 88,
+  summary: "Own hybrid BM25 + vector retrieval in production.",
+  fitReasons: ["Direct RAG & evaluation fit", "Braga commute"],
+  gaps: ["Rust microservices"],
+  packStatus: "ready",
+  pack: {
+    cvUrl: "https://example.com/cv.pdf",
+    coverUrl: "https://example.com/cover.pdf",
+    notesUrl: "https://example.com/notes",
+    interviewUrl: "https://example.com/prep",
+  },
+});
+assert.strictEqual(structuredCard.summary, "Own hybrid BM25 + vector retrieval in production.");
+assert.deepStrictEqual(structuredCard.why, ["Direct RAG & evaluation fit", "Braga commute"]);
+assert.deepStrictEqual(structuredCard.gaps, ["Rust microservices"]);
+assert.strictEqual(structuredCard.tier, 1);
+assert.strictEqual(structuredCard.tierLabel, "North PT");
+assert.strictEqual(structuredCard.hasPackLinks, true);
+var extendedPackHtml = SJ.packLinksHtml({
+  pack: {
+    cvUrl: "https://example.com/cv.pdf",
+    notesUrl: "https://example.com/notes",
+    interviewUrl: "https://example.com/prep",
+    coverUrl: "javascript:alert(1)",
+  },
+});
+assert.ok(extendedPackHtml.indexOf(">CV<") !== -1);
+assert.ok(extendedPackHtml.indexOf(">Notes<") !== -1);
+assert.ok(extendedPackHtml.indexOf(">Interview prep<") !== -1);
+assert.strictEqual(extendedPackHtml.indexOf("Cover note"), -1);
+
+// 5. Search, filter & sort for List view + Priority tie-breaking
+var browseJobs = [
+  { id: "p-b", title: "ML Eng", company: "Beta", locationLabel: "Remote", fitNote: "Priority B.", fitScore: null, packStatus: "none", deadline: "2026-12-30" },
+  { id: "p-a", title: "RAG Eng", company: "Alpha", locationLabel: "Remote", fitNote: "Priority A.", fitScore: null, packStatus: "ready", deadline: "2026-12-20", stack: ["RAG", "Python"] },
+  { id: "braga-1", title: "GenAI Eng", company: "Guimarães Labs", locationLabel: "Guimarães", fitScore: 85, packStatus: "draft", deadline: "2026-12-25" },
+  { id: "closed-1", title: "Old Role", company: "ClosedCo", locationLabel: "Porto", fitScore: 95, closed: true },
+];
+assert.deepStrictEqual(
+  SJ.deckJobs(browseJobs, SJ.emptyState(), {}).map(function (j) { return j.id; }),
+  ["braga-1", "p-a", "p-b"]
+);
+var accentSearch = SJ.searchAndFilterJobs(browseJobs, SJ.emptyState(), { query: "guimaraes", closed: "open" }, "2026-12-17");
+assert.deepStrictEqual(accentSearch.map(function (r) { return r.job.id; }), ["braga-1"]);
+var byDeadline = SJ.searchAndFilterJobs(browseJobs, SJ.emptyState(), { sort: "deadline", closed: "open" }, "2026-12-17");
+assert.deepStrictEqual(byDeadline.map(function (r) { return r.job.id; }), ["p-a", "braga-1", "p-b"]);
+var byFit = SJ.searchAndFilterJobs(browseJobs, SJ.emptyState(), { sort: "fit", closed: "open" }, "2026-12-17");
+assert.deepStrictEqual(byFit.map(function (r) { return r.job.id; }), ["braga-1", "p-a", "p-b"]);
+var onlyClosed = SJ.searchAndFilterJobs(browseJobs, SJ.emptyState(), { closed: "closed" }, "2026-12-17");
+assert.deepStrictEqual(onlyClosed.map(function (r) { return r.job.id; }), ["closed-1"]);
+
+// 6. Save / Sync / Destructive mutation confirmation gates (Dong's Dec 17 rule)
+var syncBase = SJ.emptyState();
+var syncCurr = SJ.decide(syncBase, "p-a", "save", "2026-12-17", noon);
+syncCurr = SJ.decide(syncCurr, "p-b", "skip", "2026-12-17", noon);
+var syncDiff = SJ.pendingSyncSummary(syncBase, syncCurr);
+assert.strictEqual(syncDiff.dirty, true);
+assert.strictEqual(syncDiff.saved, 1);
+assert.strictEqual(syncDiff.skipped, 1);
+assert.strictEqual(syncDiff.changes, 2);
+assert.ok(syncDiff.label.indexOf("1 saved") !== -1);
+assert.ok(syncDiff.label.indexOf("1 skipped") !== -1);
+assert.strictEqual(SJ.pendingSyncSummary(syncCurr, SJ.clone(syncCurr)).dirty, false);
+
+var syncReq = SJ.mutationConfirmationFor("sync", { summary: syncDiff.label });
+assert.strictEqual(syncReq.action, "sync");
+assert.ok(syncReq.message.indexOf("1 saved") !== -1);
+
+var statusState = SJ.decide(SJ.emptyState(), "p-a", "applied", "2026-12-17", noon);
+var statusReq = SJ.mutationConfirmationFor("status", { id: "p-a", status: "interview", title: "RAG Eng", company: "Alpha" });
+assert.strictEqual(SJ.commitMutation(statusState, statusReq, false, noon).wrote, false);
+assert.strictEqual(statusState.applied[0].status, "applied");
+var statusCommitted = SJ.commitMutation(statusState, statusReq, true, noon);
+assert.strictEqual(statusCommitted.wrote, true);
+assert.strictEqual(statusCommitted.state.applied[0].status, "interview");
+
+var rmSavedReq = SJ.mutationConfirmationFor("remove-saved", { id: "p-a", title: "RAG Eng", company: "Alpha" });
+assert.strictEqual(SJ.commitMutation(syncCurr, rmSavedReq, false, noon).wrote, false);
+var rmSavedDone = SJ.commitMutation(syncCurr, rmSavedReq, true, noon);
+assert.strictEqual(rmSavedDone.wrote, true);
+assert.strictEqual(rmSavedDone.state.saved.length, 0);
+
+var resetReq = SJ.mutationConfirmationFor("reset-skipped", { count: 1 });
+assert.strictEqual(SJ.commitMutation(syncCurr, resetReq, false, noon).wrote, false);
+var resetDone = SJ.commitMutation(syncCurr, resetReq, true, noon);
+assert.strictEqual(resetDone.wrote, true);
+assert.strictEqual(resetDone.state.skipped.length, 0);
+
+// Static verification that local triage (act / applyLocalDecision) does NOT push to GitHub without confirmation
+var applyLocalSrc = between(appSrc, "function applyLocalDecision", "function undoLast");
+assert.strictEqual(applyLocalSrc.indexOf("queueSync"), -1);
+var onStatusSrc = between(appSrc, "function onStatusChange", "function requestPackAction");
+assert.strictEqual(onStatusSrc.indexOf("queueSync"), -1);
+assert.strictEqual(onStatusSrc.indexOf("setAppliedStatus"), -1);
+assert.ok(onStatusSrc.indexOf("openConfirmDialog") !== -1);
+var onConnectSrc = between(appSrc, "function onConnect", "function bindDrag");
+assert.strictEqual(onConnectSrc.indexOf("queueSync"), -1);
+assert.ok(onConnectSrc.indexOf("openConfirmDialog") !== -1);
+
+// 7. Summary stats KPI aggregation
+var stats = SJ.summaryStats(followJobs.concat([{ id: "closed-x", closed: true }, { id: "ready-x", packStatus: "ready" }]), followState, lisbonToday, 15);
+assert.strictEqual(stats.overdueCount, 1);
+assert.strictEqual(stats.dueTodayCount, 1);
+assert.strictEqual(stats.closedCount, 1);
+assert.strictEqual(stats.readyPackCount, 1);
+assert.strictEqual(stats.appliedCount, 5);
+
+console.log("swipe.test.js: ok (" + feed.jobs.length + " public roles + overhaul checks)");
