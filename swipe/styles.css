@@ -223,25 +223,6 @@ body.dx::after {
   min-width: 0;
 }
 
-.hub-back {
-  flex: none;
-  min-height: 36px;
-  padding: 0 11px;
-  border: 1px solid var(--sj-border);
-  background: var(--sj-card);
-  color: var(--sj-muted);
-  font-size: 0.8rem;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-  touch-action: manipulation;
-}
-
-.hub-back:hover {
-  color: var(--sj-fg);
-  background: var(--sj-secondary);
-}
-
 .dx-header .dx-title {
   margin: 0;
   flex: 0 1 auto;
@@ -265,6 +246,22 @@ body.dx::after {
   letter-spacing: inherit;
   text-decoration: none;
   touch-action: manipulation;
+  transition: opacity 150ms ease, background-color 150ms ease, transform 100ms ease;
+}
+
+.dx-title-link:hover {
+  opacity: 0.78;
+  background: var(--sj-secondary);
+}
+
+.dx-title-link:active {
+  opacity: 0.7;
+  transform: scale(0.98);
+}
+
+.dx-title-link:focus-visible {
+  outline: 2px solid var(--sj-accent);
+  outline-offset: 2px;
 }
 
 .feed-pill {
