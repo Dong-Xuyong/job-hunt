@@ -45,6 +45,7 @@
   var browserFullscreen = false;
   var undoStack = [];
   var editingNote = null;
+  var expandedShort = null;
 
   var els = {};
 
@@ -280,6 +281,8 @@
     if (els.blockDuration && document.activeElement !== els.blockDuration) {
       els.blockDuration.value = block.durationMin ? String(block.durationMin) : "";
     }
+    var profile = SJ.profileOf(state);
+    if (els.profileAbout && document.activeElement !== els.profileAbout) els.profileAbout.value = profile.about || "";
   }
 
   function countForPackFilter(mode) {
@@ -748,40 +751,61 @@
   function shortlistCardHtml(row) {
     var job = row.job;
     var card = SJ.cardModel(job);
-    var meta = card.company;
-    if (card.where) meta = meta ? meta + " · " + card.where : card.where;
-    return (
-      '<article class="short-card" data-id="' +
+    var expanded = expandedShort === String(job.id);
+    var research = SJ.researchFor(job, state);
+    var idea = SJ.ideaFor(job, state);
+    var fit =
+      typeof job.fitScore === "number" && job.fitScore === job.fitScore
+        ? String(job.fitScore) + "%"
+        : "—";
+    var html =
+      '<article class="short-card' +
+      (expanded ? " is-open" : "") +
+      '" data-id="' +
       escapeHtml(job.id) +
       '"><div class="short-card-top"><button type="button" class="role-row-main" data-open="' +
       escapeHtml(job.id) +
       '"><strong>' +
       escapeHtml(card.title || job.title || "Role") +
       "</strong>" +
-      (meta ? '<span class="role-row-meta">' + escapeHtml(meta) + "</span>" : "") +
-      '</button><span class="mini-fit">#' +
-      escapeHtml(String(row.rank)) +
-      "</span></div>" +
-      '<div class="role-row-badges"><span class="tier-pill">' +
-      escapeHtml(card.tierLabel) +
-      "</span>" +
-      (row.saved ? '<span class="state-pill is-saved">shortlist</span>' : "") +
-      (card.packStatus === "ready" ? '<span class="step-pill is-accent">Pack ready</span>' : "") +
-      "</div>" +
-      noteEditorHtml(job, true) +
-      demoAttachHtml(job) +
-      SJ.packLinksHtml(job) +
-      SJ.packActionsHtml(job) +
-      '<div class="role-row-actions"><button type="button" class="row-btn" data-open="' +
+      (card.company ? '<span class="role-row-meta">' + escapeHtml(card.company) + "</span>" : "") +
+      (card.where ? '<span class="role-row-meta">' + escapeHtml(card.where) + "</span>" : "") +
+      '</button><span class="mini-fit">' +
+      escapeHtml(fit) +
+      "</span></div>";
+    if (!expanded) {
+      html +=
+        '<p class="short-clip">' +
+        escapeHtml(clipNote(research.text, 110) || "No card facts yet.") +
+        "</p>" +
+        '<p class="short-clip">' +
+        escapeHtml(clipNote(idea.text, 90)) +
+        "</p>";
+    } else {
+      html += noteEditorHtml(job) + demoAttachHtml(job) + SJ.packLinksHtml(job) + SJ.packActionsHtml(job);
+    }
+    html +=
+      '<div class="role-row-actions"><button type="button" class="row-btn" data-expand-short="' +
       escapeHtml(job.id) +
-      '">Details</button>' +
-      (card.url
-        ? '<a class="row-btn" href="' +
-          escapeHtml(card.url) +
-          '" target="_blank" rel="noopener noreferrer">Posting ↗</a>'
-        : "") +
-      "</div></article>"
-    );
+      '">' +
+      (expanded ? "Collapse" : "Expand") +
+      '</button><button type="button" class="row-btn" data-open="' +
+      escapeHtml(job.id) +
+      '">Details</button>';
+    if (!row.saved) {
+      html +=
+        '<button type="button" class="row-btn" data-skip-short="' +
+        escapeHtml(job.id) +
+        '">Skip</button>';
+    }
+    if (card.url) {
+      html +=
+        '<a class="row-btn" href="' +
+        escapeHtml(card.url) +
+        '" target="_blank" rel="noopener noreferrer">Posting ↗</a>';
+    }
+    html += "</div></article>";
+    return html;
   }
 
   function paintHome() {
@@ -795,17 +819,26 @@
     var shortlist = SJ.buildShortlist(feedJobs(), state, today());
     var outreach = SJ.outreachThisWeek(state, today());
     var html = "";
+    var demo = SJ.demoOf(state);
 
-    html += '<section class="home-card"><h2>This week</h2>';
+    html += '<section class="home-card session-strip"><h2>This week</h2>';
+    html += '<div class="session-row">';
     if (!block) {
       html +=
-        '<p class="home-lead">Choose one weekly application block. Job hunting stays in that session.</p>' +
-        '<button type="button" class="ui-btn" data-open-block>Choose weekday, time, and duration</button>';
+        '<p class="home-lead">Choose one weekly block.</p>' +
+        '<button type="button" class="ui-btn" data-open-block>Choose block</button>';
     } else {
-      html += '<p class="home-lead">' + escapeHtml(block.label) + "</p>";
-      html += '<button type="button" class="ui-btn ui-btn-ghost" data-download-ics>Download .ics</button>';
+      html +=
+        '<p class="home-lead">' +
+        escapeHtml(block.label) +
+        "</p>" +
+        '<div class="session-actions">' +
+        '<button type="button" class="ui-btn ui-btn-ghost" data-open-block>Change block</button>' +
+        '<button type="button" class="ui-btn ui-btn-ghost" data-download-ics>.ics</button>' +
+        "</div>";
     }
-    html += '<ul class="check-list">';
+    html += "</div>";
+    html += '<ul class="check-list is-compact">';
     checklist.forEach(function (item) {
       html +=
         '<li class="' +
@@ -816,17 +849,21 @@
         escapeHtml(item.detail) +
         "</span></li>";
     });
-    html += "</ul></section>";
-
+    html += "</ul>";
+    html += '<div class="session-row">';
     if (!SJ.demoReady(state)) {
       html +=
-        '<section class="home-card is-prompt"><h2>RAG demo link</h2><p class="home-lead">Set one reusable demo URL and a one-line description. Shortlist cards will copy a paste-ready line.</p><button type="button" class="ui-btn" data-open-demo>Add demo link</button></section>';
-    }
-
-    html += '<section class="home-card"><h2>Due reminders</h2>';
-    if (!reminders.length) {
-      html += '<p class="fine">No follow-ups due today.</p>';
+        '<p class="home-lead">Demo link not set.</p>' +
+        '<button type="button" class="ui-btn" data-open-demo>Add demo link</button>';
     } else {
+      html +=
+        '<p class="home-lead">Demo · ' +
+        escapeHtml(demo.description || demo.url) +
+        "</p>" +
+        '<button type="button" class="ui-btn ui-btn-ghost" data-open-demo>Change demo</button>';
+    }
+    html += "</div>";
+    if (reminders.length) {
       html += '<div class="remind-list">';
       reminders.forEach(function (item) {
         html +=
@@ -870,10 +907,12 @@
     var html =
       '<article class="short-card" data-outreach="' +
       escapeHtml(person.id) +
-      '"><div class="short-card-top"><div><strong>' +
+      '"><div class="short-card-top"><div class="outreach-who"><strong>' +
       escapeHtml(person.name || "Person") +
       "</strong>" +
-      (person.roleCompany ? '<span class="role-row-meta">' + escapeHtml(person.roleCompany) + "</span>" : "") +
+      (person.roleCompany
+        ? '<span class="role-row-meta">' + escapeHtml(person.roleCompany) + "</span>"
+        : "") +
       '</div><span class="state-pill is-saved">' +
       escapeHtml(person.status || "draft") +
       "</span></div>";
@@ -906,13 +945,42 @@
       "</textarea>" +
       '<button type="button" class="ui-btn ui-btn-ghost" data-copy-intro="' +
       escapeHtml(person.id) +
-      '">Copy intro</button>' +
-      '<div class="demo-actions">';
+      '">Copy intro</button>';
+    var followDue =
+      person.sentAt &&
+      !person.followedUpAt &&
+      !person.repliedAt &&
+      person.status !== "replied" &&
+      person.status !== "thanked";
+    var thanksDue = person.repliedAt && !person.thankedAt;
+    if (followDue) {
+      html +=
+        '<label class="field-label">Follow-up draft</label><textarea class="field-input note-input" data-follow="' +
+        escapeHtml(person.id) +
+        '" rows="3">' +
+        escapeHtml(person.followUpDraft || "") +
+        "</textarea>" +
+        '<button type="button" class="ui-btn ui-btn-ghost" data-copy-follow="' +
+        escapeHtml(person.id) +
+        '">Copy follow-up</button>';
+    }
+    if (thanksDue) {
+      html +=
+        '<label class="field-label">Thank-you draft</label><textarea class="field-input note-input" data-thanks="' +
+        escapeHtml(person.id) +
+        '" rows="3">' +
+        escapeHtml(person.thankYouDraft || "") +
+        "</textarea>" +
+        '<button type="button" class="ui-btn ui-btn-ghost" data-copy-thanks="' +
+        escapeHtml(person.id) +
+        '">Copy thank-you</button>';
+    }
+    html += '<div class="demo-actions">';
     if (person.status === "draft" || !person.sentAt) {
       html +=
         '<button type="button" class="ui-btn" data-mark-sent="' + escapeHtml(person.id) + '">Mark sent</button>';
     }
-    if (person.sentAt && !person.followedUpAt) {
+    if (followDue) {
       html +=
         '<button type="button" class="ui-btn ui-btn-ghost" data-mark-follow="' +
         escapeHtml(person.id) +
@@ -937,10 +1005,10 @@
       '<button type="button" class="row-btn is-danger" data-remove-outreach="' +
       escapeHtml(person.id) +
       '">Remove</button></div>';
-    if (person.followUpDue && !person.followedUpAt) {
+    if (followDue && person.followUpDue) {
       html += '<p class="fine">Follow-up reminder: ' + escapeHtml(person.followUpDue) + "</p>";
     }
-    if (person.thankYouDue && !person.thankedAt) {
+    if (thanksDue && person.thankYouDue) {
       html += '<p class="fine">Thank-you reminder: ' + escapeHtml(person.thankYouDue) + "</p>";
     }
     html += "</article>";
@@ -968,7 +1036,11 @@
       week.sent +
       " of " +
       week.goal +
-      " professionals marked sent. Drafts stay on this phone. Copy only — nothing is sent from here.</p></section>" +
+      " professionals marked sent. Drafts stay on this phone. Copy only — nothing is sent from here.</p>" +
+      (SJ.shownText(SJ.profileOf(state).about)
+        ? ""
+        : '<p class="fine">Set a short about-me line in the menu so the forwardable intro can describe you.</p>') +
+      "</section>" +
       '<section class="home-card"><h2>Add a person</h2>' +
       '<label class="field-label" for="out-name">Name</label><input id="out-name" class="field-input" type="text" autocomplete="off" />' +
       '<label class="field-label" for="out-role">Role / company</label><input id="out-role" class="field-input" type="text" autocomplete="off" />' +
@@ -976,7 +1048,8 @@
       '<label class="field-label" for="out-job">Linked job (optional)</label><select id="out-job" class="field-input">' +
       options +
       "</select>" +
-      '<label class="field-label" for="out-home">Homework note</label><textarea id="out-home" class="field-input note-input" rows="3" placeholder="What you already know about them"></textarea>' +
+      '<label class="field-label" for="out-home">Homework note</label><textarea id="out-home" class="field-input note-input" rows="3" placeholder="eval harnesses for retrieval — a topic from their recent note"></textarea>' +
+      '<p class="fine">Write the topic, not a full sentence. The ask turns it into one question.</p>' +
       '<button type="button" class="ui-btn" id="btn-add-outreach">Add and draft</button></section>';
     var people = state.outreach || [];
     if (!people.length) {
@@ -998,33 +1071,40 @@
     els.trackView.hidden = !show;
     if (!show) return;
     var rate = SJ.responseRate(feedJobs(), state);
+    var outRate = SJ.outreachResponseRate(state);
     var trend = SJ.weeklyTrend(feedJobs(), state, today(), 8);
-    var max = 1;
-    trend.weeks.forEach(function (week) {
-      max = Math.max(max, week.applications, week.outreach, week.replies);
-    });
     var html =
-      '<section class="home-card"><h2>Response rate</h2><p class="rate-num">' +
+      '<section class="home-card track-rates"><div class="rate-pair"><div><h2>Application replies</h2><p class="rate-num">' +
       escapeHtml(rate.label) +
       "</p><p class=\"fine\">" +
       escapeHtml(String(rate.replies)) +
-      " replies · " +
+      " / " +
       escapeHtml(String(rate.applications)) +
-      " applications" +
-      (rate.undated ? " · " + rate.undated + " with no apply date" : "") +
+      (rate.undated ? " · " + rate.undated + " undated" : "") +
+      "</p></div><div><h2>Outreach replies</h2><p class=\"rate-num\">" +
+      escapeHtml(outRate.label) +
       "</p><p class=\"fine\">" +
+      escapeHtml(String(outRate.replies)) +
+      " / " +
+      escapeHtml(String(outRate.sent)) +
+      " sent</p></div></div><p class=\"fine\">" +
       escapeHtml(rate.definition) +
+      " " +
+      escapeHtml(outRate.definition) +
       "</p></section>";
-    html += '<section class="home-card"><h2>Last 8 weeks</h2><div class="trend-list">';
+    html +=
+      '<section class="home-card"><h2>Last 8 weeks</h2><div class="trend-head"><span>Week</span><span>Apps</span><span>Reach</span><span>Replies</span></div><div class="trend-list">';
     trend.weeks.forEach(function (week) {
       html +=
         '<div class="trend-row"><span class="trend-label">' +
         escapeHtml(week.label) +
-        '</span><div class="trend-bars">' +
-        trendBar("Apps", week.applications, max) +
-        trendBar("Out", week.outreach, max) +
-        trendBar("Replies", week.replies, max) +
-        "</div></div>";
+        "</span><span>" +
+        escapeHtml(String(week.applications)) +
+        "</span><span>" +
+        escapeHtml(String(week.outreach)) +
+        "</span><span>" +
+        escapeHtml(String(week.replies)) +
+        "</span></div>";
     });
     html += "</div>";
     if (trend.undatedApplications) {
@@ -1033,22 +1113,15 @@
         trend.undatedApplications +
         " applications have no apply date, so they are counted in the rate and listed here instead of a week.</p>";
     }
+    if (trend.undatedReplies) {
+      html +=
+        '<p class="fine">' +
+        trend.undatedReplies +
+        " inferred replies have no reply date, so they sit in the undated bucket.</p>";
+    }
     html += "</section>";
     html += '<section class="home-card"><h2>Applications</h2>' + SJ.appliedViewHtml(feedJobs(), state, today()) + "</section>";
     els.trackView.innerHTML = html;
-  }
-
-  function trendBar(label, value, max) {
-    var width = max ? Math.round((value / max) * 100) : 0;
-    return (
-      '<div class="trend-bar"><span>' +
-      escapeHtml(label) +
-      " " +
-      escapeHtml(String(value)) +
-      '</span><i style="width:' +
-      width +
-      '%"></i></div>'
-    );
   }
 
   function paintListView() {
@@ -1082,7 +1155,10 @@
     var html = SJ.detailsHtml(job);
     if (job) {
       var step = SJ.nextStepFor(job, state, today());
-      html = nextStepHtml(step) + noteEditorHtml(job) + demoAttachHtml(job) + html;
+      var insert = nextStepHtml(step) + noteEditorHtml(job) + demoAttachHtml(job);
+      var marker = "</header>";
+      var at = html.indexOf(marker);
+      html = at === -1 ? insert + html : html.slice(0, at + marker.length) + insert + html.slice(at + marker.length);
       var fu = SJ.followUpHtml(job, today());
       if (fu) html += '<section class="detail-section"><h3>Follow-up</h3>' + fu + "</section>";
       var rec = appliedRecord(job.id);
@@ -1821,13 +1897,17 @@
     (state.outreach || []).forEach(function (person) {
       var ask = document.querySelector('[data-ask="' + person.id + '"]');
       var intro = document.querySelector('[data-intro="' + person.id + '"]');
-      if (!ask && !intro) return;
+      var follow = document.querySelector('[data-follow="' + person.id + '"]');
+      var thanks = document.querySelector('[data-thanks="' + person.id + '"]');
+      if (!ask && !intro && !follow && !thanks) return;
       state = SJ.updateOutreach(
         state,
         person.id,
         {
           askDraft: ask ? ask.value : person.askDraft,
           introDraft: intro ? intro.value : person.introDraft,
+          followUpDraft: follow ? follow.value : person.followUpDraft,
+          thankYouDraft: thanks ? thanks.value : person.thankYouDraft,
         },
         new Date()
       );
@@ -1848,6 +1928,18 @@
     }
     if (event.target.closest("[data-download-ics]")) {
       downloadIcs();
+      return;
+    }
+    var expandShort = event.target.closest("[data-expand-short]");
+    if (expandShort) {
+      var expandId = expandShort.getAttribute("data-expand-short");
+      expandedShort = expandedShort === expandId ? null : expandId;
+      paint();
+      return;
+    }
+    var skipShort = event.target.closest("[data-skip-short]");
+    if (skipShort) {
+      applyLocalDecision(skipShort.getAttribute("data-skip-short"), "skip");
       return;
     }
     var editNote = event.target.closest("[data-edit-note]");
@@ -1910,6 +2002,24 @@
       var introPerson = outreachById(copyIntro.getAttribute("data-copy-intro"));
       copyText(introPerson ? introPerson.introDraft : "").then(function (ok) {
         announce(ok ? "Intro copied" : "Could not copy");
+      });
+      return;
+    }
+    var copyFollow = event.target.closest("[data-copy-follow]");
+    if (copyFollow) {
+      saveOutreachDraftsFromDom();
+      var followPerson = outreachById(copyFollow.getAttribute("data-copy-follow"));
+      copyText(followPerson ? followPerson.followUpDraft : "").then(function (ok) {
+        announce(ok ? "Follow-up copied" : "Could not copy");
+      });
+      return;
+    }
+    var copyThanks = event.target.closest("[data-copy-thanks]");
+    if (copyThanks) {
+      saveOutreachDraftsFromDom();
+      var thanksPerson = outreachById(copyThanks.getAttribute("data-copy-thanks"));
+      copyText(thanksPerson ? thanksPerson.thankYouDraft : "").then(function (ok) {
+        announce(ok ? "Thank-you copied" : "Could not copy");
       });
       return;
     }
@@ -2087,6 +2197,15 @@
         );
         persist();
         announce("Demo link saved on this device");
+        setStatus("Saved on this device. Tap Sync to push to GitHub.");
+        paint();
+      });
+    }
+    if (els.saveAboutBtn) {
+      els.saveAboutBtn.addEventListener("click", function () {
+        state = SJ.setProfile(state, { about: els.profileAbout ? els.profileAbout.value : "" }, new Date());
+        persist();
+        announce("About-me line saved on this device");
         setStatus("Saved on this device. Tap Sync to push to GitHub.");
         paint();
       });
@@ -2318,6 +2437,8 @@
       demoUrl: $("demo-url"),
       demoDesc: $("demo-desc"),
       saveDemoBtn: $("btn-save-demo"),
+      profileAbout: $("profile-about"),
+      saveAboutBtn: $("btn-save-about"),
       blockWeekday: $("block-weekday"),
       blockTime: $("block-time"),
       blockDuration: $("block-duration"),

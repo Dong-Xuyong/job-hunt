@@ -1750,6 +1750,35 @@ html.dark .due-today-pill {
   background: var(--sj-accent-soft);
 }
 
+.session-strip {
+  gap: 8px;
+  padding: 12px;
+}
+
+.session-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.session-row .home-lead {
+  flex: 1;
+  min-width: 0;
+}
+
+.session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.session-row .ui-btn,
+.session-actions .ui-btn {
+  min-height: 44px;
+  flex: 0 0 auto;
+}
+
 .check-list {
   display: flex;
   flex-direction: column;
@@ -1767,6 +1796,26 @@ html.dark .due-today-pill {
   border-radius: 12px;
   background: var(--sj-card);
   border: 1px solid var(--sj-border);
+}
+
+.check-list.is-compact {
+  gap: 4px;
+}
+
+.check-list.is-compact li {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+}
+
+.check-list.is-compact strong {
+  font-size: 0.78rem;
+}
+
+.check-list.is-compact span {
+  text-align: right;
 }
 
 .check-list li.is-done {
@@ -1807,10 +1856,24 @@ html.dark .due-today-pill {
 .short-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin: 0 0 12px;
-  padding: 12px 0 4px;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 10px 0 4px;
   border-top: 1px solid var(--sj-border);
+}
+
+.short-clip {
+  margin: 0;
+  color: var(--sj-muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.outreach-who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .short-card-top {
@@ -1878,16 +1941,36 @@ html.dark .due-today-pill {
 
 .rate-num {
   margin: 0;
-  font-size: 2rem;
+  font-size: 1.6rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
+.rate-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.trend-head,
 .trend-row {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-bottom: 4px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 44px 52px 58px;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-head {
+  color: var(--sj-muted);
+  font-weight: 700;
+}
+
+.trend-row {
+  min-height: 28px;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--sj-border);
 }
 
 .trend-label {
@@ -1895,28 +1978,6 @@ html.dark .due-today-pill {
   font-size: 0.75rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-}
-
-.trend-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.trend-bar {
-  display: grid;
-  grid-template-columns: 72px 1fr;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.trend-bar i {
-  display: block;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--sj-accent);
 }
 
 .tool-btn {

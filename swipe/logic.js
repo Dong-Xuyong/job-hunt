@@ -32,6 +32,7 @@
       reviewMore: {},
       roleNotes: [],
       demo: { url: "", description: "", updatedAt: null },
+      profile: { about: "", updatedAt: null },
       demoAttached: [],
       outreach: [],
       replies: [],
@@ -217,6 +218,7 @@
     state.days = isRecord(value.days) ? value.days : {};
     state.reviewMore = isRecord(value.reviewMore) ? value.reviewMore : {};
     state.demo = normalizeDemo(value.demo);
+    state.profile = normalizeProfile(value.profile);
     state.weeklyBlock = normalizeWeeklyBlock(value.weeklyBlock);
     state.updatedAt = typeof value.updatedAt === "string" ? value.updatedAt : null;
     state.app = "jobs-swipe";
@@ -235,6 +237,18 @@
       demo[key] = value[key];
     });
     return demo;
+  }
+
+  function normalizeProfile(value) {
+    var profile = { about: "", updatedAt: null };
+    if (!isRecord(value)) return profile;
+    profile.about = typeof value.about === "string" ? value.about : "";
+    profile.updatedAt = typeof value.updatedAt === "string" ? value.updatedAt : null;
+    Object.keys(value).forEach(function (key) {
+      if (key === "about" || key === "updatedAt") return;
+      profile[key] = value[key];
+    });
+    return profile;
   }
 
   function normalizeWeeklyBlock(value) {
@@ -1430,13 +1444,38 @@
     var applied = countBucketDiff(b.applied, s.applied);
     var skipped = countBucketDiff(b.skipped, s.skipped);
     var approved = countBucketDiff(b.approved, s.approved);
-    var changes = saved + applied + skipped + approved;
+    var notes = countBucketDiff(b.roleNotes, s.roleNotes);
+    var attached = countBucketDiff(b.demoAttached, s.demoAttached);
+    var outreach = countBucketDiff(b.outreach, s.outreach);
+    var replies = countBucketDiff(b.replies, s.replies);
+    var demoChanged = !sameJson(b.demo, s.demo);
+    var profileChanged = !sameJson(b.profile, s.profile);
+    var blockChanged = !sameJson(b.weeklyBlock, s.weeklyBlock);
+    var changes =
+      saved +
+      applied +
+      skipped +
+      approved +
+      notes +
+      attached +
+      outreach +
+      replies +
+      (demoChanged ? 1 : 0) +
+      (profileChanged ? 1 : 0) +
+      (blockChanged ? 1 : 0);
     var dirty = changes > 0 || !sameJson(stateBodyForDiff(b), stateBodyForDiff(s));
     var parts = [];
     if (saved) parts.push(saved + " saved");
     if (applied) parts.push(applied + " applied");
     if (approved) parts.push(approved + " approved");
     if (skipped) parts.push(skipped + " skipped");
+    if (notes) parts.push(notes + (notes === 1 ? " note" : " notes"));
+    if (attached) parts.push(attached + " demo attach");
+    if (outreach) parts.push(outreach + " outreach");
+    if (replies) parts.push(replies + (replies === 1 ? " reply" : " replies"));
+    if (demoChanged) parts.push("demo link");
+    if (profileChanged) parts.push("about me");
+    if (blockChanged) parts.push("weekly block");
     var label = parts.length ? parts.join(", ") : dirty ? "tracker metadata" : "up to date";
     return {
       dirty: dirty,
@@ -1445,6 +1484,10 @@
       applied: applied,
       skipped: skipped,
       approved: approved,
+      notes: notes,
+      attached: attached,
+      outreach: outreach,
+      replies: replies,
       label: label,
     };
   }
@@ -2152,10 +2195,6 @@
       out.push(rest[i]);
       i += 1;
     }
-    while (out.length < 8 && i < rest.length) {
-      out.push(rest[i]);
-      i += 1;
-    }
     return out.slice(0, SHORTLIST_MAX).map(function (row, index) {
       return {
         job: row.job,
@@ -2179,12 +2218,6 @@
   function startingResearch(job) {
     job = isRecord(job) ? job : {};
     var bits = [];
-    var title = shownText(job.title);
-    var company = shownText(job.company);
-    if (title && company) bits.push(title + " at " + company + ".");
-    else if (company) bits.push(company + ".");
-    var where = whereLine(job);
-    if (where) bits.push("Listed location: " + where + ".");
     var summary = detailText(job.summary);
     if (summary) bits.push(summary);
     var stack = detailLines(Array.isArray(job.stack) ? job.stack : []);
@@ -2196,18 +2229,33 @@
     return bits.join(" ");
   }
 
-  function startingIdea(job) {
+  var IDEA_SIGNAL = /\b(rag|llms?|evals?|evaluation|agents?|agentic|retrieval|gen-?ai)\b/i;
+
+  function preferredHook(job) {
     job = isRecord(job) ? job : {};
-    var duties = detailLines(job.responsibilities);
-    var reasons = whyItems(job);
-    var stack = detailLines(Array.isArray(job.stack) ? job.stack : []);
-    var hook = duties[0] || reasons[0] || (stack.length ? stack.slice(0, 3).join(", ") : "") || shownText(job.title);
-    if (!hook) return "Starting point: write one specific thing you would bring to this role, using only facts already on the card.";
-    return (
-      "Starting point: bring a short walkthrough of how you would handle " +
-      hook +
-      ", using only what this card already lists."
-    );
+    var pools = [
+      detailLines(job.responsibilities),
+      detailLines(Array.isArray(job.stack) ? job.stack : []),
+      whyItems(job),
+    ];
+    var i;
+    var j;
+    for (i = 0; i < pools.length; i++) {
+      for (j = 0; j < pools[i].length; j++) {
+        if (IDEA_SIGNAL.test(pools[i][j])) return pools[i][j];
+      }
+    }
+    return pools[0][0] || pools[1][0] || pools[2][0] || "";
+  }
+
+  function startingIdea(job) {
+    var hook = preferredHook(job);
+    if (!hook) return "I can walk through a small retrieval demo and the evals I would use to check it.";
+    var phrase = hook.replace(/\.$/, "");
+    if (/^(build|write|develop|own|integrate|design|create|implement|evaluate|ship|run)\b/i.test(phrase)) {
+      return "I can walk through how I would " + phrase.charAt(0).toLowerCase() + phrase.slice(1) + ".";
+    }
+    return "I can walk through a short " + phrase + " example and the evals I would use to check it.";
   }
 
   function researchFor(job, state) {
@@ -2283,14 +2331,33 @@
     return next;
   }
 
+  function profileOf(state) {
+    return normalizeProfile(normalizeState(state).profile);
+  }
+
+  function setProfile(state, fields, now) {
+    var next = normalizeState(clone(state));
+    var stamp = lisbonStamp(now || new Date());
+    var profile = clone(next.profile);
+    if (fields && Object.prototype.hasOwnProperty.call(fields, "about")) {
+      profile.about = String(fields.about || "").trim();
+    }
+    profile.updatedAt = stamp;
+    next.profile = profile;
+    next.updatedAt = stamp;
+    return next;
+  }
+
   function demoPasteLine(job, state) {
     var demo = demoOf(state);
     var url = safeHttpUrl(demo.url);
     if (!url) return "";
-    var desc = shownText(demo.description) || "Demo";
-    var idea = ideaFor(job, state).text;
-    var line = desc + ": " + url;
-    if (idea) line += " — " + idea;
+    var desc = shownText(demo.description);
+    var idea = ideaFor(job, state);
+    var line = "I built a short demo";
+    if (desc) line += " — " + desc;
+    line += ": " + url + ".";
+    if (idea.text) line += " " + idea.text;
     return line;
   }
 
@@ -2330,31 +2397,76 @@
     return base + "-" + n;
   }
 
-  function outreachDrafts(person, job, demo) {
+  function firstName(name) {
+    var text = shownText(name);
+    if (!text) return "there";
+    return text.split(/\s+/)[0];
+  }
+
+  function homeworkTopic(homework) {
+    var text = shownText(homework);
+    if (!text) return "";
+    text = text.replace(/^(?:they|he|she|alex|sam)\s+(?:posted|wrote|shared|mentioned)\s+(?:a\s+)?(?:note|post|thread)?\s*(?:about|on)\s+/i, "");
+    text = text.replace(/[.?!]+$/, "");
+    if (text.length > 80) text = text.slice(0, 79).replace(/\s+\S*$/, "");
+    return text;
+  }
+
+  function outreachDrafts(person, job, demo, profile) {
     person = isRecord(person) ? person : {};
-    var name = shownText(person.name) || "there";
-    var homework = shownText(person.homework);
+    var greet = firstName(person.name);
+    var topic = homeworkTopic(person.homework);
     var roleCompany = shownText(person.roleCompany);
     var roleLine = "";
     if (isRecord(job) && (shownText(job.title) || shownText(job.company))) {
       roleLine = [shownText(job.title), shownText(job.company)].filter(Boolean).join(" at ");
     }
     var demoUrl = demo && safeHttpUrl(demo.url);
-    var demoLine = demoUrl ? (shownText(demo.description) || "Demo") + ": " + demoUrl : "";
-    var ask = "Hi " + name + ",";
-    if (homework) ask += "\n\n" + homework;
-    ask += "\n\nWould you have five minutes to share your view";
-    if (roleCompany) ask += " from your work as " + roleCompany;
-    ask += "?";
-    if (roleLine) ask += " I am looking at " + roleLine + ".";
-    if (demoLine) ask += "\n\n" + demoLine;
+    var demoDesc = demo && shownText(demo.description);
+    var about = profile && shownText(profile.about);
+    var ask = "Hi " + greet + ",";
+    if (topic) {
+      ask += "\n\nI read your note on " + topic + ". Could I ask one question";
+      if (roleLine) ask += " as I look at " + roleLine;
+      ask += ": what would you want a new teammate to get right first?";
+    } else if (roleLine) {
+      ask += "\n\nCould I ask one question about " + roleLine + ": what would you want a new teammate to get right first?";
+    } else {
+      ask += "\n\nCould I ask one specific question about your work";
+      if (roleCompany) ask += " as " + roleCompany;
+      ask += "?";
+    }
+    ask += " Five minutes would be enough.";
+    if (demoUrl) {
+      ask += "\n\nIf useful, I can share a short demo";
+      if (demoDesc) ask += " (" + demoDesc + ")";
+      ask += ": " + demoUrl;
+    }
     ask += "\n\nThank you.";
-    var intro = name;
-    if (roleCompany) intro += " — " + roleCompany;
-    if (homework) intro += ". " + homework;
-    if (roleLine) intro += " Relevant role: " + roleLine + ".";
-    if (demoLine) intro += " " + demoLine;
-    return { ask: ask, intro: intro };
+
+    var intro = about || "An AI engineer working on retrieval, evals and agents.";
+    if (roleLine) intro += " Currently looking at " + roleLine + ".";
+    if (demoUrl) {
+      intro += " Demo";
+      if (demoDesc) intro += " (" + demoDesc + ")";
+      intro += ": " + demoUrl + ".";
+    }
+    intro += " Happy to intro if useful.";
+
+    var followUp = "Hi " + greet + ", just following up on my note";
+    if (roleLine) followUp += " about " + roleLine;
+    followUp += ". Still glad to keep it to five minutes if useful.";
+
+    var thankYou = "Hi " + greet + ", thank you for the reply.";
+    if (demoUrl) {
+      thankYou += " If useful, I can send a short write-up of the demo";
+      if (demoDesc) thankYou += " (" + demoDesc + ")";
+      thankYou += " in return: " + demoUrl + ".";
+    } else {
+      thankYou += " If useful, I can send a short note on how I would approach the work in return.";
+    }
+
+    return { ask: ask, intro: intro, followUp: followUp, thankYou: thankYou };
   }
 
   function addOutreach(state, fields, now) {
@@ -2387,7 +2499,7 @@
       if (String(item.id) !== String(id)) return item;
       found = true;
       var copy = clone(item);
-      ["name", "roleCompany", "profileUrl", "jobId", "homework", "askDraft", "introDraft"].forEach(function (key) {
+      ["name", "roleCompany", "profileUrl", "jobId", "homework", "askDraft", "introDraft", "followUpDraft", "thankYouDraft"].forEach(function (key) {
         if (fields && Object.prototype.hasOwnProperty.call(fields, key)) copy[key] = String(fields[key] == null ? "" : fields[key]);
       });
       copy.updatedAt = stamp;
@@ -2403,10 +2515,12 @@
     var person = recordById(next.outreach, id);
     if (!person) return next;
     var job = recordById(jobs, person.jobId);
-    var drafts = outreachDrafts(person, job, next.demo);
+    var drafts = outreachDrafts(person, job, next.demo, next.profile);
     var fields = {};
     if (force || !shownText(person.askDraft)) fields.askDraft = drafts.ask;
     if (force || !shownText(person.introDraft)) fields.introDraft = drafts.intro;
+    if (force || !shownText(person.followUpDraft)) fields.followUpDraft = drafts.followUp;
+    if (force || !shownText(person.thankYouDraft)) fields.thankYouDraft = drafts.thankYou;
     if (!Object.keys(fields).length) return next;
     return updateOutreach(next, id, fields, now);
   }
@@ -2513,8 +2627,11 @@
 
   function appliedDayOf(record) {
     if (!isRecord(record)) return null;
-    if (/^\d{4}-\d{2}-\d{2}$/.test(String(record.appliedOn || ""))) return String(record.appliedOn);
-    return null;
+    if (Object.prototype.hasOwnProperty.call(record, "appliedOn")) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(String(record.appliedOn || ""))) return String(record.appliedOn);
+      return null;
+    }
+    return stampDay(record.at) || null;
   }
 
   function careerStageIsReply(stage) {
@@ -2543,9 +2660,6 @@
     var id = record && record.id != null ? String(record.id) : "";
     var logged = id ? recordById(normalizeState(state).replies, "app:" + id) : null;
     if (logged && /^\d{4}-\d{2}-\d{2}$/.test(String(logged.repliedOn || ""))) return String(logged.repliedOn);
-    if (applicationHasReply(record, job, state)) {
-      return stampDay(record && (record.updatedAt || record.at)) || appliedDayOf(record);
-    }
     return "";
   }
 
@@ -2609,8 +2723,13 @@
     var index = indexJobs(jobs);
     var starts = lastWeeks(today, weeks || TREND_WEEKS);
     var undatedApplications = 0;
+    var undatedReplies = 0;
     (normalized.applied || []).forEach(function (record) {
-      if (record && record.id != null && !appliedDayOf(record)) undatedApplications += 1;
+      if (!record || record.id == null) return;
+      if (!appliedDayOf(record)) undatedApplications += 1;
+      if (applicationHasReply(record, index[String(record.id)], normalized) && !replyDayOf(record, index[String(record.id)], normalized)) {
+        undatedReplies += 1;
+      }
     });
     var rows = starts.map(function (start) {
       var end = addDays(start, 6);
@@ -2638,7 +2757,24 @@
         replies: replies,
       };
     });
-    return { weeks: rows, undatedApplications: undatedApplications };
+    return { weeks: rows, undatedApplications: undatedApplications, undatedReplies: undatedReplies };
+  }
+
+  function outreachResponseRate(state) {
+    var sent = 0;
+    var replies = 0;
+    (normalizeState(state).outreach || []).forEach(function (person) {
+      if (!person || !person.sentAt) return;
+      sent += 1;
+      if (person.repliedAt || person.status === "replied" || person.status === "thanked") replies += 1;
+    });
+    return {
+      sent: sent,
+      replies: replies,
+      rate: sent ? replies / sent : 0,
+      label: sent ? Math.round((replies / sent) * 100) + "%" : "—",
+      definition: "Outreach response rate is replies divided by outreach notes marked sent.",
+    };
   }
 
   function dueReminders(state, jobs, today) {
@@ -2646,7 +2782,15 @@
     var out = [];
     (normalized.outreach || []).forEach(function (person) {
       if (!person || person.id == null) return;
-      if (person.sentAt && person.followUpDue && !person.followedUpAt && String(person.followUpDue) <= String(today)) {
+      if (
+        person.sentAt &&
+        person.followUpDue &&
+        !person.followedUpAt &&
+        !person.repliedAt &&
+        person.status !== "replied" &&
+        person.status !== "thanked" &&
+        String(person.followUpDue) <= String(today)
+      ) {
         out.push({
           id: "follow:" + person.id,
           kind: "follow-up",
@@ -2764,22 +2908,54 @@
     };
   }
 
+  function stampInWeek(stamp, today) {
+    var day = stampDay(stamp);
+    if (!day) return false;
+    var start = weekStartMonday(today);
+    return dayInRange(day, start, addDays(start, 6));
+  }
+
   function sessionChecklist(state, jobs, today) {
-    var shortlist = buildShortlist(jobs, state, today);
-    var outreach = outreachThisWeek(state, today);
-    var demoSet = demoReady(state);
+    var normalized = normalizeState(state);
+    var shortlist = buildShortlist(jobs, normalized, today);
+    var outreach = outreachThisWeek(normalized, today);
+    var demoSet = demoReady(normalized);
+    var reviewed = 0;
+    ["saved", "skipped", "applied"].forEach(function (bucket) {
+      (normalized[bucket] || []).forEach(function (item) {
+        if (stampInWeek(item.updatedAt || item.savedAt || item.skippedAt || item.at, today)) reviewed += 1;
+      });
+    });
+    (normalized.roleNotes || []).forEach(function (item) {
+      if (stampInWeek(item.updatedAt, today)) reviewed += 1;
+    });
+    var appliedThisWeek = 0;
+    (normalized.applied || []).forEach(function (item) {
+      var day = appliedDayOf(item) || stampDay(item.at);
+      if (day && stampInWeek(day, today)) appliedThisWeek += 1;
+    });
+    var attachedThisWeek = 0;
+    (normalized.demoAttached || []).forEach(function (item) {
+      if (stampInWeek(item.attachedAt || item.updatedAt, today)) attachedThisWeek += 1;
+    });
     return [
       {
         id: "review",
         label: "Review the shortlist",
-        done: shortlist.length > 0,
-        detail: shortlist.length ? shortlist.length + " roles ready" : "No open GenAI roles on the shortlist",
+        done: reviewed > 0,
+        detail: reviewed
+          ? reviewed + " shortlist actions this week"
+          : shortlist.length
+            ? shortlist.length + " roles ready"
+            : "No open GenAI roles on the shortlist",
       },
       {
         id: "apply",
         label: "Apply to the chosen few with the demo",
-        done: demoSet && (normalizeState(state).demoAttached || []).length > 0,
-        detail: demoSet ? "Copy the demo line onto each application you send" : "Add your RAG demo link first",
+        done: appliedThisWeek > 0 && attachedThisWeek > 0,
+        detail: !demoSet
+          ? "Add your RAG demo link first"
+          : appliedThisWeek + " applied · " + attachedThisWeek + " demo attached this week",
       },
       {
         id: "outreach",
@@ -2812,7 +2988,16 @@
     var dayStamp = next.day.replace(/-/g, "");
     var startStamp = dayStamp + "T" + pad(hm.hour) + pad(hm.minute) + "00";
     var endStamp = dayStamp + "T" + pad(endHour) + pad(endMinute) + "00";
-    var stamp = lisbonStamp(now || new Date()).replace(/[-:]/g, "");
+    var utc = now || new Date();
+    var stamp =
+      utc.getUTCFullYear() +
+      ("0" + (utc.getUTCMonth() + 1)).slice(-2) +
+      ("0" + utc.getUTCDate()).slice(-2) +
+      "T" +
+      ("0" + utc.getUTCHours()).slice(-2) +
+      ("0" + utc.getUTCMinutes()).slice(-2) +
+      ("0" + utc.getUTCSeconds()).slice(-2) +
+      "Z";
     return [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
@@ -2920,6 +3105,8 @@
     demoOf: demoOf,
     demoReady: demoReady,
     setDemo: setDemo,
+    profileOf: profileOf,
+    setProfile: setProfile,
     demoPasteLine: demoPasteLine,
     isDemoAttached: isDemoAttached,
     attachDemo: attachDemo,
@@ -2934,10 +3121,12 @@
     removeOutreach: removeOutreach,
     outreachThisWeek: outreachThisWeek,
     appliedDayOf: appliedDayOf,
+    replyDayOf: replyDayOf,
     careerStageIsReply: careerStageIsReply,
     applicationHasReply: applicationHasReply,
     logApplicationReply: logApplicationReply,
     responseRate: responseRate,
+    outreachResponseRate: outreachResponseRate,
     weeklyTrend: weeklyTrend,
     dueReminders: dueReminders,
     weeklyBlockReady: weeklyBlockReady,

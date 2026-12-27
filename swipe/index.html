@@ -13,7 +13,7 @@
   <script src="../dong-ui/theme.js"></script>
   <link rel="stylesheet" href="../dong-ui/theme.css?v=1" />
   <link rel="stylesheet" href="/ui/shell.css?v=1" />
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=10" />
 </head>
 <body class="dx">
   <div class="swipe-app" id="swipe-app">
@@ -43,7 +43,7 @@
               <button type="button" class="tab ui-chip is-on" data-tab="home" role="tab" aria-selected="true">Home</button>
               <button type="button" class="tab ui-chip" data-tab="deck" role="tab" aria-selected="false">Deck</button>
               <button type="button" class="tab ui-chip" data-tab="list" role="tab" aria-selected="false">List</button>
-              <button type="button" class="tab ui-chip" data-tab="outreach" role="tab" aria-selected="false">Out <span id="tab-outreach-count" class="tab-badge" hidden>0</span></button>
+              <button type="button" class="tab ui-chip" data-tab="outreach" role="tab" aria-selected="false">Reach <span id="tab-outreach-count" class="tab-badge" hidden>0</span></button>
               <button type="button" class="tab ui-chip" data-tab="track" role="tab" aria-selected="false">Track <span id="tab-applied-count" class="tab-badge" hidden>0</span></button>
             </div>
 
@@ -126,16 +126,23 @@
       </div>
       <section aria-labelledby="demo-heading">
         <h3 id="demo-heading">RAG demo link</h3>
-        <p class="fine">Set this once. Shortlist cards copy a paste-ready line that includes the link and the role idea. Nothing is sent from this app.</p>
+        <p class="fine">Set this once, then change it here any time. Expanded cards copy a paste-ready line with the link. Nothing is sent from this app.</p>
         <label class="field-label" for="demo-url">Demo URL</label>
         <input id="demo-url" class="field-input" type="url" inputmode="url" placeholder="https://" autocomplete="off" />
         <label class="field-label" for="demo-desc">One-line description</label>
         <input id="demo-desc" class="field-input" type="text" maxlength="140" placeholder="What the demo shows" autocomplete="off" />
         <button type="button" id="btn-save-demo" class="ui-btn tool-btn">Save demo link</button>
       </section>
+      <section aria-labelledby="about-heading">
+        <h3 id="about-heading">About me</h3>
+        <p class="fine">A short third-person line used in the forwardable intro. Leave it blank to keep a generic retrieval, evals and agents blurb.</p>
+        <label class="field-label" for="profile-about">About-me line</label>
+        <textarea id="profile-about" class="field-input note-input" rows="3" maxlength="280" placeholder="An AI engineer working on retrieval, evals and agents."></textarea>
+        <button type="button" id="btn-save-about" class="ui-btn tool-btn">Save about me</button>
+      </section>
       <section aria-labelledby="block-heading">
         <h3 id="block-heading">Weekly application block</h3>
-        <p class="fine">Pick one weekday, start time, and duration in Europe/Lisbon. The app does not write to any calendar.</p>
+        <p class="fine">Pick one weekday, start time, and duration in Europe/Lisbon. Change it here any time. The app does not write to any calendar.</p>
         <label class="field-label" for="block-weekday">Weekday</label>
         <select id="block-weekday" class="field-input">
           <option value="">Choose a day</option>
@@ -203,7 +210,7 @@
   </div>
 
   <script src="../dong-ui/gh-sync.js?v=1"></script>
-  <script src="logic.js?v=8"></script>
-  <script src="app.js?v=8"></script>
+  <script src="logic.js?v=9"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>
