@@ -1719,6 +1719,211 @@ html.dark .due-today-pill {
   display: none !important;
 }
 
+.home-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 14px 12px;
+  border: 1px solid var(--sj-border);
+  border-radius: 16px;
+  background: var(--sj-bg);
+}
+
+.home-card h2,
+.note-block h3,
+.demo-block h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.home-lead {
+  margin: 0;
+  color: var(--sj-fg);
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+
+.home-card.is-prompt {
+  border-color: var(--sj-accent);
+  background: var(--sj-accent-soft);
+}
+
+.check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--sj-card);
+  border: 1px solid var(--sj-border);
+}
+
+.check-list li.is-done {
+  border-color: var(--sj-ok);
+  background: var(--sj-ok-soft);
+}
+
+.check-list span,
+.remind-item span,
+.role-row-meta {
+  color: var(--sj-muted);
+  font-size: 0.78rem;
+}
+
+.remind-list,
+.trend-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.remind-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--sj-border);
+  border-radius: 12px;
+  background: var(--sj-card);
+  color: var(--sj-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.short-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--sj-border);
+}
+
+.short-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.note-block,
+.demo-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.note-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.note-source {
+  color: var(--sj-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.note-copy {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.field-label {
+  display: block;
+  margin: 8px 0 4px;
+  color: var(--sj-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.field-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--sj-border);
+  border-radius: 12px;
+  background: var(--sj-card);
+  color: var(--sj-fg);
+  font: 500 0.9rem/1.35 var(--sj-font);
+}
+
+.note-input {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.demo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rate-num {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 4px;
+}
+
+.trend-label {
+  color: var(--sj-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.trend-bar {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-bar i {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--sj-accent);
+}
+
+.tool-btn {
+  width: 100%;
+  margin-top: 8px;
+}
+
 .celebrate {
   position: fixed;
   z-index: 70;
@@ -2335,8 +2540,8 @@ html.jobs-fullscreen .jobs-fullscreen-btn {
   }
 
   .tab {
-    font-size: 0.84rem;
-    padding: 0 12px;
+    font-size: 0.78rem;
+    padding: 0 8px;
   }
 
   .jobs-fullscreen-btn.icon-btn {

@@ -1,8 +1,9 @@
 /**
- * Jobs — Swipe Jobs triage deck, searchable list, Saved shortlist, and Applied follow-up tracker.
+ * Jobs — weekly GenAI shortlist, swipe deck, outreach drafts, and application tracking.
  * Reads swipe/data/latest.json, and, when the shared GitHub token is already in this browser,
  * loads the private feed and syncs state with Dong-Xuyong/progress-sync via dong-ui/gh-sync.js.
  * External writes and destructive actions require explicit user confirmation first.
+ * Drafts only: this app never sends email, messages, or applications.
  */
 (function () {
   "use strict";
@@ -15,6 +16,7 @@
   var FEED_PATH = "jobs-swipe/latest";
   var SWIPE_PX = 72;
   var MAX_UNDO = 12;
+  var VIEWS = ["home", "deck", "list", "outreach", "track"];
 
   var feed = null;
   var state = SJ.emptyState();
@@ -29,7 +31,7 @@
     sort: "recommended",
     query: "",
   };
-  var view = "deck";
+  var view = "home";
   var pending = null;
   var salaryFor = null;
   var detailsFor = null;
@@ -42,6 +44,7 @@
   var animating = false;
   var browserFullscreen = false;
   var undoStack = [];
+  var editingNote = null;
 
   var els = {};
 
@@ -97,10 +100,6 @@
     if (els.live) els.live.textContent = text || "";
   }
 
-  function goal() {
-    return SJ.goalOf(feed);
-  }
-
   function reducedMotion() {
     return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
@@ -134,12 +133,8 @@
     return feed && Array.isArray(feed.jobs) ? feed.jobs : [];
   }
 
-  function ringInfo() {
-    return SJ.goalRing(feedJobs(), state, today(), goal());
-  }
-
   function currentStats() {
-    return SJ.summaryStats(feedJobs(), state, today(), goal());
+    return SJ.summaryStats(feedJobs(), state, today(), SJ.goalOf(feed));
   }
 
   function hasAdvancedFilters() {
@@ -154,25 +149,6 @@
       filters.bucket !== "all" ||
       !!filters.query
     );
-  }
-
-  function paintCounter(stats) {
-    var info = stats ? stats.ring : ringInfo();
-    els.goalCount.textContent = info.done + "/" + info.target;
-    var label =
-      info.done +
-      " of " +
-      info.target +
-      " open roles reviewed today. " +
-      info.openUndecided +
-      " open roles left.";
-    if (els.goalRing) els.goalRing.setAttribute("aria-label", label);
-    if (els.openLeft) els.openLeft.textContent = info.openUndecided + " open";
-    var dash = SJ.goalRingDash(info.ratio);
-    if (els.goalValue) {
-      els.goalValue.setAttribute("stroke-dasharray", dash.dasharray);
-      els.goalValue.setAttribute("stroke-dashoffset", dash.dashoffset);
-    }
   }
 
   function paintFullscreenButton() {
@@ -289,6 +265,21 @@
       els.resetSkippedBtn.hidden = skippedCount === 0;
       els.resetSkippedBtn.textContent = "Restore skipped (" + skippedCount + ")";
     }
+    paintMenuFields();
+  }
+
+  function paintMenuFields() {
+    var demo = SJ.demoOf(state);
+    if (els.demoUrl && document.activeElement !== els.demoUrl) els.demoUrl.value = demo.url || "";
+    if (els.demoDesc && document.activeElement !== els.demoDesc) els.demoDesc.value = demo.description || "";
+    var block = state.weeklyBlock || {};
+    if (els.blockWeekday && document.activeElement !== els.blockWeekday) {
+      els.blockWeekday.value = block.weekday ? String(block.weekday) : "";
+    }
+    if (els.blockTime && document.activeElement !== els.blockTime) els.blockTime.value = block.startTime || "";
+    if (els.blockDuration && document.activeElement !== els.blockDuration) {
+      els.blockDuration.value = block.durationMin ? String(block.durationMin) : "";
+    }
   }
 
   function countForPackFilter(mode) {
@@ -396,6 +387,14 @@
 
   function appliedRecord(id) {
     var list = state.applied || [];
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i].id) === String(id)) return list[i];
+    }
+    return null;
+  }
+
+  function outreachById(id) {
+    var list = state.outreach || [];
     for (var i = 0; i < list.length; i++) {
       if (String(list[i].id) === String(id)) return list[i];
     }
@@ -511,7 +510,7 @@
       '<article class="role ui-card dx-card" data-id="' +
       escapeHtml(job.id) +
       '">' +
-      '<span class="swipe-stamp swipe-stamp--save" aria-hidden="true">Save</span>' +
+      '<span class="swipe-stamp swipe-stamp--save" aria-hidden="true">Shortlist</span>' +
       '<span class="swipe-stamp swipe-stamp--skip" aria-hidden="true">Skip</span>' +
       '<span class="swipe-stamp swipe-stamp--applied" aria-hidden="true">Applied</span>' +
       kicker +
@@ -539,7 +538,12 @@
   function statusHtml(job, record) {
     if (!record || !record.status) return "";
     var when = SJ.shownText(record.appliedOn);
-    var meta = when ? '<p class="applied-meta">Applied ' + escapeHtml(when) + "</p>" : "";
+    var meta = when
+      ? '<p class="applied-meta">Applied ' + escapeHtml(when) + "</p>"
+      : '<p class="applied-meta">Apply date missing</p>';
+    var reply = SJ.applicationHasReply(record, job, state)
+      ? '<p class="applied-meta">Reply logged</p>'
+      : '<button type="button" class="row-btn" data-log-reply="' + escapeHtml(job.id) + '">Log reply</button>';
     return (
       meta +
       '<label class="status-field">Status<select data-status="' +
@@ -556,7 +560,8 @@
           "</option>"
         );
       }).join("") +
-      "</select></label>"
+      "</select></label>" +
+      reply
     );
   }
 
@@ -619,7 +624,7 @@
       actions +=
         '<button type="button" class="row-btn is-primary" data-quick-save="' +
         escapeHtml(job.id) +
-        '">Save</button>';
+        '">Shortlist</button>';
     }
     if (opts.allowRemoveSaved && decision === "saved") {
       actions +=
@@ -657,6 +662,395 @@
     );
   }
 
+  function clipNote(text, limit) {
+    var value = String(text || "");
+    if (value.length <= limit) return value;
+    return value.slice(0, limit - 1).replace(/\s+\S*$/, "") + "…";
+  }
+
+  function noteEditorHtml(job, compact) {
+    var research = SJ.researchFor(job, state);
+    var idea = SJ.ideaFor(job, state);
+    var editing = editingNote === String(job.id);
+    var researchText = compact && !editing ? clipNote(research.text, 220) : research.text;
+    var ideaText = compact && !editing ? clipNote(idea.text, 180) : idea.text;
+    var html =
+      '<section class="note-block" data-note-job="' +
+      escapeHtml(job.id) +
+      '"><div class="note-head"><h3>Company research</h3><span class="note-source">' +
+      escapeHtml(research.label) +
+      "</span></div>";
+    if (editing) {
+      html +=
+        '<textarea class="field-input note-input" data-research-input="' +
+        escapeHtml(job.id) +
+        '" rows="4">' +
+        escapeHtml(research.text) +
+        "</textarea>";
+    } else {
+      html += '<p class="note-copy">' + escapeHtml(researchText || "No card facts yet.") + "</p>";
+    }
+    html +=
+      '<div class="note-head"><h3>Idea to bring</h3><span class="note-source">' +
+      escapeHtml(idea.label) +
+      "</span></div>";
+    if (editing) {
+      html +=
+        '<textarea class="field-input note-input" data-idea-input="' +
+        escapeHtml(job.id) +
+        '" rows="3">' +
+        escapeHtml(idea.text) +
+        "</textarea>" +
+        '<button type="button" class="ui-btn" data-save-note="' +
+        escapeHtml(job.id) +
+        '">Save note</button>';
+    } else {
+      html +=
+        '<p class="note-copy">' +
+        escapeHtml(ideaText) +
+        '</p><button type="button" class="ui-btn ui-btn-ghost" data-edit-note="' +
+        escapeHtml(job.id) +
+        '">Edit research and idea</button>';
+    }
+    html += "</section>";
+    return html;
+  }
+
+  function demoAttachHtml(job) {
+    var ready = SJ.demoReady(state);
+    var attached = SJ.isDemoAttached(state, job.id);
+    var html = '<section class="demo-block"><h3>RAG demo</h3>';
+    if (!ready) {
+      html +=
+        '<p class="fine">Add one reusable demo link once. Then you can copy a paste-ready line for this role.</p>' +
+        '<button type="button" class="ui-btn" data-open-demo>Add demo link</button>';
+    } else {
+      var line = SJ.demoPasteLine(job, state);
+      html +=
+        '<p class="note-copy">' +
+        escapeHtml(line) +
+        "</p>" +
+        '<div class="demo-actions">' +
+        '<button type="button" class="ui-btn" data-copy-demo="' +
+        escapeHtml(job.id) +
+        '">Copy paste line</button>' +
+        '<button type="button" class="ui-btn ui-btn-ghost" data-attach-demo="' +
+        escapeHtml(job.id) +
+        '">' +
+        (attached ? "Demo attached" : "Record demo attached") +
+        "</button></div>";
+      if (attached) html += '<p class="fine">Recorded on this application tracker. Nothing was sent.</p>';
+    }
+    html += "</section>";
+    return html;
+  }
+
+  function shortlistCardHtml(row) {
+    var job = row.job;
+    var card = SJ.cardModel(job);
+    var meta = card.company;
+    if (card.where) meta = meta ? meta + " · " + card.where : card.where;
+    return (
+      '<article class="short-card" data-id="' +
+      escapeHtml(job.id) +
+      '"><div class="short-card-top"><button type="button" class="role-row-main" data-open="' +
+      escapeHtml(job.id) +
+      '"><strong>' +
+      escapeHtml(card.title || job.title || "Role") +
+      "</strong>" +
+      (meta ? '<span class="role-row-meta">' + escapeHtml(meta) + "</span>" : "") +
+      '</button><span class="mini-fit">#' +
+      escapeHtml(String(row.rank)) +
+      "</span></div>" +
+      '<div class="role-row-badges"><span class="tier-pill">' +
+      escapeHtml(card.tierLabel) +
+      "</span>" +
+      (row.saved ? '<span class="state-pill is-saved">shortlist</span>' : "") +
+      (card.packStatus === "ready" ? '<span class="step-pill is-accent">Pack ready</span>' : "") +
+      "</div>" +
+      noteEditorHtml(job, true) +
+      demoAttachHtml(job) +
+      SJ.packLinksHtml(job) +
+      SJ.packActionsHtml(job) +
+      '<div class="role-row-actions"><button type="button" class="row-btn" data-open="' +
+      escapeHtml(job.id) +
+      '">Details</button>' +
+      (card.url
+        ? '<a class="row-btn" href="' +
+          escapeHtml(card.url) +
+          '" target="_blank" rel="noopener noreferrer">Posting ↗</a>'
+        : "") +
+      "</div></article>"
+    );
+  }
+
+  function paintHome() {
+    if (!els.homeView) return;
+    var show = view === "home";
+    els.homeView.hidden = !show;
+    if (!show) return;
+    var block = SJ.nextWeeklyBlock(state.weeklyBlock, new Date());
+    var checklist = SJ.sessionChecklist(state, feedJobs(), today());
+    var reminders = SJ.dueReminders(state, feedJobs(), today());
+    var shortlist = SJ.buildShortlist(feedJobs(), state, today());
+    var outreach = SJ.outreachThisWeek(state, today());
+    var html = "";
+
+    html += '<section class="home-card"><h2>This week</h2>';
+    if (!block) {
+      html +=
+        '<p class="home-lead">Choose one weekly application block. Job hunting stays in that session.</p>' +
+        '<button type="button" class="ui-btn" data-open-block>Choose weekday, time, and duration</button>';
+    } else {
+      html += '<p class="home-lead">' + escapeHtml(block.label) + "</p>";
+      html += '<button type="button" class="ui-btn ui-btn-ghost" data-download-ics>Download .ics</button>';
+    }
+    html += '<ul class="check-list">';
+    checklist.forEach(function (item) {
+      html +=
+        '<li class="' +
+        (item.done ? "is-done" : "") +
+        '"><strong>' +
+        escapeHtml(item.label) +
+        "</strong><span>" +
+        escapeHtml(item.detail) +
+        "</span></li>";
+    });
+    html += "</ul></section>";
+
+    if (!SJ.demoReady(state)) {
+      html +=
+        '<section class="home-card is-prompt"><h2>RAG demo link</h2><p class="home-lead">Set one reusable demo URL and a one-line description. Shortlist cards will copy a paste-ready line.</p><button type="button" class="ui-btn" data-open-demo>Add demo link</button></section>';
+    }
+
+    html += '<section class="home-card"><h2>Due reminders</h2>';
+    if (!reminders.length) {
+      html += '<p class="fine">No follow-ups due today.</p>';
+    } else {
+      html += '<div class="remind-list">';
+      reminders.forEach(function (item) {
+        html +=
+          '<button type="button" class="remind-item" data-remind="' +
+          escapeHtml(item.kind) +
+          '" data-target="' +
+          escapeHtml(item.targetId) +
+          '"><strong>' +
+          escapeHtml(item.title) +
+          "</strong><span>" +
+          escapeHtml(item.detail) +
+          " · " +
+          escapeHtml(item.due) +
+          "</span></button>";
+      });
+      html += "</div>";
+    }
+    html += "</section>";
+
+    html +=
+      '<section class="home-card"><div class="panel-summary"><span>Best-fit shortlist</span><span>' +
+      shortlist.length +
+      " roles · outreach " +
+      outreach.sent +
+      "/" +
+      outreach.goal +
+      "</span></div>";
+    if (!shortlist.length) {
+      html +=
+        '<div class="empty-panel"><p class="list-empty-title">No open GenAI roles to shortlist</p><p class="list-empty">Swipe right on Deck to add a role, or restore skipped roles from the menu.</p></div>';
+    } else {
+      html += shortlist.map(shortlistCardHtml).join("");
+    }
+    html += "</section>";
+    els.homeView.innerHTML = html;
+  }
+
+  function outreachCardHtml(person) {
+    var job = person.jobId ? jobById(person.jobId) : null;
+    var profile = SJ.safeHttpUrl(person.profileUrl);
+    var html =
+      '<article class="short-card" data-outreach="' +
+      escapeHtml(person.id) +
+      '"><div class="short-card-top"><div><strong>' +
+      escapeHtml(person.name || "Person") +
+      "</strong>" +
+      (person.roleCompany ? '<span class="role-row-meta">' + escapeHtml(person.roleCompany) + "</span>" : "") +
+      '</div><span class="state-pill is-saved">' +
+      escapeHtml(person.status || "draft") +
+      "</span></div>";
+    if (job) {
+      html +=
+        '<p class="fine">Linked role: ' +
+        escapeHtml((job.title || "") + (job.company ? " · " + job.company : "")) +
+        "</p>";
+    }
+    if (person.homework) html += '<p class="note-copy">' + escapeHtml(person.homework) + "</p>";
+    if (profile) {
+      html +=
+        '<a class="row-btn" href="' +
+        escapeHtml(profile) +
+        '" target="_blank" rel="noopener noreferrer">Profile ↗</a>';
+    }
+    html +=
+      '<label class="field-label">Five-minute ask</label><textarea class="field-input note-input" data-ask="' +
+      escapeHtml(person.id) +
+      '" rows="6">' +
+      escapeHtml(person.askDraft || "") +
+      "</textarea>" +
+      '<button type="button" class="ui-btn ui-btn-ghost" data-copy-ask="' +
+      escapeHtml(person.id) +
+      '">Copy ask</button>' +
+      '<label class="field-label">Forwardable intro</label><textarea class="field-input note-input" data-intro="' +
+      escapeHtml(person.id) +
+      '" rows="4">' +
+      escapeHtml(person.introDraft || "") +
+      "</textarea>" +
+      '<button type="button" class="ui-btn ui-btn-ghost" data-copy-intro="' +
+      escapeHtml(person.id) +
+      '">Copy intro</button>' +
+      '<div class="demo-actions">';
+    if (person.status === "draft" || !person.sentAt) {
+      html +=
+        '<button type="button" class="ui-btn" data-mark-sent="' + escapeHtml(person.id) + '">Mark sent</button>';
+    }
+    if (person.sentAt && !person.followedUpAt) {
+      html +=
+        '<button type="button" class="ui-btn ui-btn-ghost" data-mark-follow="' +
+        escapeHtml(person.id) +
+        '">Follow-up done</button>';
+    }
+    if (person.sentAt && person.status !== "replied" && person.status !== "thanked") {
+      html +=
+        '<button type="button" class="ui-btn ui-btn-ghost" data-mark-replied="' +
+        escapeHtml(person.id) +
+        '">Log reply</button>';
+    }
+    if (person.status === "replied") {
+      html +=
+        '<button type="button" class="ui-btn ui-btn-ghost" data-mark-thanks="' +
+        escapeHtml(person.id) +
+        '">Thank-you done</button>';
+    }
+    html +=
+      '<button type="button" class="ui-btn ui-btn-ghost" data-refresh-draft="' +
+      escapeHtml(person.id) +
+      '">Refresh drafts</button>' +
+      '<button type="button" class="row-btn is-danger" data-remove-outreach="' +
+      escapeHtml(person.id) +
+      '">Remove</button></div>';
+    if (person.followUpDue && !person.followedUpAt) {
+      html += '<p class="fine">Follow-up reminder: ' + escapeHtml(person.followUpDue) + "</p>";
+    }
+    if (person.thankYouDue && !person.thankedAt) {
+      html += '<p class="fine">Thank-you reminder: ' + escapeHtml(person.thankYouDue) + "</p>";
+    }
+    html += "</article>";
+    return html;
+  }
+
+  function paintOutreach() {
+    if (!els.outreachView) return;
+    var show = view === "outreach";
+    els.outreachView.hidden = !show;
+    if (!show) return;
+    var week = SJ.outreachThisWeek(state, today());
+    var jobs = SJ.buildShortlist(feedJobs(), state, today());
+    var options = '<option value="">No linked role</option>';
+    jobs.forEach(function (row) {
+      options +=
+        '<option value="' +
+        escapeHtml(row.job.id) +
+        '">' +
+        escapeHtml((row.job.title || "Role") + " · " + (row.job.company || "")) +
+        "</option>";
+    });
+    var html =
+      '<section class="home-card"><h2>Outreach this week</h2><p class="home-lead">' +
+      week.sent +
+      " of " +
+      week.goal +
+      " professionals marked sent. Drafts stay on this phone. Copy only — nothing is sent from here.</p></section>" +
+      '<section class="home-card"><h2>Add a person</h2>' +
+      '<label class="field-label" for="out-name">Name</label><input id="out-name" class="field-input" type="text" autocomplete="off" />' +
+      '<label class="field-label" for="out-role">Role / company</label><input id="out-role" class="field-input" type="text" autocomplete="off" />' +
+      '<label class="field-label" for="out-url">Profile URL (optional)</label><input id="out-url" class="field-input" type="url" autocomplete="off" />' +
+      '<label class="field-label" for="out-job">Linked job (optional)</label><select id="out-job" class="field-input">' +
+      options +
+      "</select>" +
+      '<label class="field-label" for="out-home">Homework note</label><textarea id="out-home" class="field-input note-input" rows="3" placeholder="What you already know about them"></textarea>' +
+      '<button type="button" class="ui-btn" id="btn-add-outreach">Add and draft</button></section>';
+    var people = state.outreach || [];
+    if (!people.length) {
+      html +=
+        '<div class="empty-panel"><p class="list-empty-title">No outreach yet</p><p class="list-empty">Add three people this week. Each card gets an editable five-minute ask and a forwardable intro.</p></div>';
+    } else {
+      html += people
+        .slice()
+        .reverse()
+        .map(outreachCardHtml)
+        .join("");
+    }
+    els.outreachView.innerHTML = html;
+  }
+
+  function paintTrack() {
+    if (!els.trackView) return;
+    var show = view === "track";
+    els.trackView.hidden = !show;
+    if (!show) return;
+    var rate = SJ.responseRate(feedJobs(), state);
+    var trend = SJ.weeklyTrend(feedJobs(), state, today(), 8);
+    var max = 1;
+    trend.weeks.forEach(function (week) {
+      max = Math.max(max, week.applications, week.outreach, week.replies);
+    });
+    var html =
+      '<section class="home-card"><h2>Response rate</h2><p class="rate-num">' +
+      escapeHtml(rate.label) +
+      "</p><p class=\"fine\">" +
+      escapeHtml(String(rate.replies)) +
+      " replies · " +
+      escapeHtml(String(rate.applications)) +
+      " applications" +
+      (rate.undated ? " · " + rate.undated + " with no apply date" : "") +
+      "</p><p class=\"fine\">" +
+      escapeHtml(rate.definition) +
+      "</p></section>";
+    html += '<section class="home-card"><h2>Last 8 weeks</h2><div class="trend-list">';
+    trend.weeks.forEach(function (week) {
+      html +=
+        '<div class="trend-row"><span class="trend-label">' +
+        escapeHtml(week.label) +
+        '</span><div class="trend-bars">' +
+        trendBar("Apps", week.applications, max) +
+        trendBar("Out", week.outreach, max) +
+        trendBar("Replies", week.replies, max) +
+        "</div></div>";
+    });
+    html += "</div>";
+    if (trend.undatedApplications) {
+      html +=
+        '<p class="fine">' +
+        trend.undatedApplications +
+        " applications have no apply date, so they are counted in the rate and listed here instead of a week.</p>";
+    }
+    html += "</section>";
+    html += '<section class="home-card"><h2>Applications</h2>' + SJ.appliedViewHtml(feedJobs(), state, today()) + "</section>";
+    els.trackView.innerHTML = html;
+  }
+
+  function trendBar(label, value, max) {
+    var width = max ? Math.round((value / max) * 100) : 0;
+    return (
+      '<div class="trend-bar"><span>' +
+      escapeHtml(label) +
+      " " +
+      escapeHtml(String(value)) +
+      '</span><i style="width:' +
+      width +
+      '%"></i></div>'
+    );
+  }
+
   function paintListView() {
     if (!els.listView) return;
     var show = view === "list";
@@ -684,37 +1078,11 @@
         .join("");
   }
 
-  function paintSavedView() {
-    if (!els.savedView) return;
-    var show = view === "saved";
-    els.savedView.hidden = !show;
-    if (!show) return;
-    var rows = SJ.jobsByIds(feedJobs(), state.saved);
-    if (!rows.length) {
-      els.savedView.innerHTML =
-        '<div class="empty-panel"><p class="list-empty-title">No saved roles yet</p><p class="list-empty">Swipe right on a role in Deck or tap Save in List to build your shortlist.</p></div>';
-      return;
-    }
-    var summary =
-      '<div class="panel-summary"><span>' +
-      rows.length +
-      " saved " +
-      (rows.length === 1 ? "role" : "roles") +
-      "</span><span>Tap any role for details &amp; pack</span></div>";
-    els.savedView.innerHTML =
-      summary +
-      rows
-        .map(function (row) {
-          return roleRowHtml(row.job, "saved", { allowRemoveSaved: true });
-        })
-        .join("");
-  }
-
   function renderDetails(job) {
     var html = SJ.detailsHtml(job);
     if (job) {
       var step = SJ.nextStepFor(job, state, today());
-      html = nextStepHtml(step) + html;
+      html = nextStepHtml(step) + noteEditorHtml(job) + demoAttachHtml(job) + html;
       var fu = SJ.followUpHtml(job, today());
       if (fu) html += '<section class="detail-section"><h3>Follow-up</h3>' + fu + "</section>";
       var rec = appliedRecord(job.id);
@@ -781,150 +1149,48 @@
     els.connect.classList.toggle("is-dirty", diff.dirty);
   }
 
-  function paintAttentionBanner(stats) {
+  function paintAttentionBanner() {
     if (!els.attentionBanner) return;
-    var show = view !== "applied" && (stats.overdueCount > 0 || stats.dueTodayCount > 0);
+    var reminders = SJ.dueReminders(state, feedJobs(), today());
+    var show = view === "home" ? false : reminders.length > 0;
     els.attentionBanner.hidden = !show;
     if (!show) return;
-    var urgent = stats.overdueCount > 0;
-    els.attentionBanner.classList.toggle("is-warn", !urgent);
-    var msg = urgent
-      ? stats.overdueCount + (stats.overdueCount === 1 ? " follow-up overdue" : " follow-ups overdue")
-      : stats.dueTodayCount + (stats.dueTodayCount === 1 ? " follow-up due today" : " follow-ups due today");
-    els.attentionBanner.innerHTML = "<span>" + escapeHtml(msg) + "</span><span>Open Applied →</span>";
+    els.attentionBanner.classList.toggle("is-warn", true);
+    els.attentionBanner.innerHTML =
+      "<span>" +
+      escapeHtml(reminders.length + (reminders.length === 1 ? " reminder due" : " reminders due")) +
+      "</span><span>Open Home →</span>";
   }
 
-  function paintPulseRail(stats) {
+  function paintPulseRail() {
     if (!els.pulseRail) return;
-    var deck = currentDeck();
-    var applied = SJ.appliedRoles(feedJobs(), state, today());
-    var attention = [];
-    applied.forEach(function (row) {
-      if (row.overdue || (row.followUpDue && row.followUpDue === today())) {
-        attention.push({
-          job: row.job,
-          tag: row.overdue ? "Overdue" : "Due today",
-          tone: row.overdue ? "danger" : "warn",
-        });
-      }
-    });
-    feedJobs().forEach(function (job) {
-      if (SJ.isClosed(job) || SJ.decisionOf(state, job.id, job) === "applied") return;
-      if (SJ.packBucket(job) === "ready") {
-        attention.push({
-          job: job,
-          tag: SJ.isApproved(state, job.id) ? "Approved" : "Pack ready",
-          tone: "accent",
-        });
-      }
-    });
-
-    var attentionHtml = "";
-    if (attention.length) {
-      attentionHtml =
-        '<section class="rail-card ui-card"><h3 class="rail-title">Needs Attention</h3><div class="rail-list">' +
-        attention
-          .slice(0, 5)
-          .map(function (item) {
-            return (
-              '<button type="button" class="rail-item" data-open="' +
-              escapeHtml(item.job.id) +
-              '"><div class="rail-item-text"><strong>' +
-              escapeHtml(SJ.shownText(item.job.title) || item.job.title || "Role") +
-              "</strong><span>" +
-              escapeHtml(SJ.shownText(item.job.company)) +
-              '</span></div><span class="step-pill is-' +
-              escapeHtml(item.tone) +
-              '">' +
-              escapeHtml(item.tag) +
-              "</span></button>"
-            );
-          })
-          .join("") +
-        "</div></section>";
-    }
-
-    var upNext = deck.slice(1, 5);
-    var upNextHtml =
-      '<section class="rail-card ui-card"><h3 class="rail-title">Up Next in Queue</h3>' +
-      (upNext.length
-        ? '<div class="rail-list">' +
-          upNext
-            .map(function (job) {
-              var badge =
-                typeof job.fitScore === "number"
-                  ? job.fitScore + "%"
-                  : SJ.priorityLetter(job)
-                    ? "P" + SJ.priorityLetter(job)
-                    : SJ.locationTierLabel(job);
-              return (
-                '<button type="button" class="rail-item" data-open="' +
-                escapeHtml(job.id) +
-                '"><div class="rail-item-text"><strong>' +
-                escapeHtml(SJ.shownText(job.title) || job.title || "Role") +
-                "</strong><span>" +
-                escapeHtml(SJ.shownText(job.company)) +
-                '</span></div><span class="mini-fit">' +
-                escapeHtml(badge) +
-                "</span></button>"
-              );
-            })
-            .join("") +
-          "</div>"
-        : '<p class="fine">You are at the end of the current queue.</p>') +
-      "</section>";
-
-    var overdueTone = stats.overdueCount > 0 ? " is-danger" : "";
-    var readyTone = stats.readyPackCount > 0 ? " is-accent" : "";
-    var pulseCard =
-      '<section class="rail-card ui-card"><h3 class="rail-title">Today\'s Pulse</h3><div class="kpi-grid">' +
-      '<div class="kpi-tile"><strong>' +
-      stats.ring.openUndecided +
-      "</strong><span>Open to triage</span></div>" +
+    var shortlist = SJ.buildShortlist(feedJobs(), state, today());
+    var outreach = SJ.outreachThisWeek(state, today());
+    var rate = SJ.responseRate(feedJobs(), state);
+    var block = SJ.nextWeeklyBlock(state.weeklyBlock, new Date());
+    els.pulseRail.innerHTML =
+      '<section class="rail-card ui-card"><h3 class="rail-title">This week</h3><div class="kpi-grid">' +
       '<div class="kpi-tile is-accent"><strong>' +
-      stats.savedCount +
-      "</strong><span>Saved shortlist</span></div>" +
-      '<div class="kpi-tile' +
-      overdueTone +
-      '"><strong>' +
-      (stats.overdueCount > 0 ? stats.overdueCount : stats.appliedCount) +
+      shortlist.length +
+      "</strong><span>Shortlist</span></div>" +
+      '<div class="kpi-tile"><strong>' +
+      outreach.sent +
+      "/" +
+      outreach.goal +
+      "</strong><span>Outreach sent</span></div>" +
+      '<div class="kpi-tile"><strong>' +
+      escapeHtml(rate.label) +
+      "</strong><span>Response rate</span></div>" +
+      '<div class="kpi-tile"><strong>' +
+      (block ? escapeHtml(block.startTime) : "—") +
       "</strong><span>" +
-      (stats.overdueCount > 0 ? "Follow-ups overdue" : "Applied tracked") +
-      "</span></div>" +
-      '<div class="kpi-tile' +
-      readyTone +
-      '"><strong>' +
-      stats.readyPackCount +
-      "</strong><span>Ready packs</span></div>" +
-      "</div></section>";
-
-    var shortcutsCard =
-      '<section class="rail-card ui-card"><h3 class="rail-title">Keyboard Shortcuts</h3><div class="kbd-row">' +
-      "<span><kbd>←</kbd>Skip</span>" +
-      "<span><kbd>→</kbd>Save</span>" +
-      "<span><kbd>↑</kbd>Applied</span>" +
-      "<span><kbd>Z</kbd>Undo</span>" +
-      "<span><kbd>D</kbd>Details</span>" +
-      "<span><kbd>/</kbd>Search</span>" +
-      "</div></section>";
-
-    els.pulseRail.innerHTML = pulseCard + attentionHtml + upNextHtml + shortcutsCard;
+      (block ? escapeHtml(block.weekdayLabel) : "Pick a block") +
+      "</span></div></div></section>";
   }
 
   function currentDeck() {
     if (!feed) return [];
     return SJ.deckJobs(feedJobs(), state, filters);
-  }
-
-  function isGated() {
-    return SJ.shouldGate(state, today(), goal(), feedJobs());
-  }
-
-  function paintGate(show) {
-    els.gate.hidden = !show;
-    if (!show) return;
-    var info = ringInfo();
-    els.gateTitle.textContent = "Daily goal complete. " + info.done + "/" + info.target + ".";
   }
 
   function paintTabs(stats) {
@@ -934,21 +1200,19 @@
       tab.classList.toggle("is-on", on);
       tab.setAttribute("aria-selected", on ? "true" : "false");
     });
-    if (els.tabSavedCount) {
-      els.tabSavedCount.hidden = stats.savedCount === 0;
-      els.tabSavedCount.textContent = String(stats.savedCount);
+    var week = SJ.outreachThisWeek(state, today());
+    if (els.tabOutreachCount) {
+      els.tabOutreachCount.hidden = week.sent === 0 && !(state.outreach || []).length;
+      els.tabOutreachCount.textContent = String(week.sent) + "/" + String(week.goal);
     }
     if (els.tabAppliedCount) {
-      var countToShow = stats.overdueCount > 0 ? stats.overdueCount : stats.appliedCount;
+      var reminders = SJ.dueReminders(state, feedJobs(), today());
+      var countToShow = reminders.length > 0 ? reminders.length : stats.appliedCount;
       els.tabAppliedCount.hidden = countToShow === 0;
       els.tabAppliedCount.textContent = String(countToShow);
-      els.tabAppliedCount.classList.toggle("is-urgent", stats.overdueCount > 0);
+      els.tabAppliedCount.classList.toggle("is-urgent", reminders.length > 0);
     }
-    if (els.appliedView) {
-      var showApplied = view === "applied";
-      els.appliedView.hidden = !showApplied;
-      if (showApplied && feed) els.appliedView.innerHTML = SJ.appliedViewHtml(feedJobs(), state, today());
-    }
+    if (els.appliedView) els.appliedView.hidden = true;
   }
 
   function paintDeck() {
@@ -956,18 +1220,9 @@
       els.deck.hidden = true;
       els.actions.hidden = true;
       if (els.gestureHint) els.gestureHint.hidden = true;
-      els.gate.hidden = true;
       return;
     }
     els.deck.hidden = false;
-    var gated = isGated();
-    paintGate(gated);
-    if (gated) {
-      els.deck.innerHTML = "";
-      els.actions.hidden = true;
-      if (els.gestureHint) els.gestureHint.hidden = true;
-      return;
-    }
     var deck = currentDeck();
     if (!deck.length) {
       var msg =
@@ -975,7 +1230,7 @@
           ? "No closed roles match these filters."
           : hasAnyActiveFilter()
             ? "No roles left for these filters."
-            : "All open roles reviewed. Check Saved or Applied.";
+            : "All open roles reviewed. Check Home or Track.";
       els.deck.innerHTML = '<div class="empty-panel ui-card"><p class="empty">' + escapeHtml(msg) + "</p></div>";
       els.actions.hidden = true;
       if (els.gestureHint) els.gestureHint.hidden = true;
@@ -991,21 +1246,22 @@
   function paint() {
     if (!feed) return;
     var stats = currentStats();
-    paintCounter(stats);
     paintFullscreenButton();
     paintConnect();
     paintNote();
-    paintAttentionBanner(stats);
+    paintAttentionBanner();
     paintFilters();
     paintQuick();
     paintListToolbar();
     paintTabs(stats);
     paintLists();
+    paintHome();
     paintListView();
-    paintSavedView();
+    paintOutreach();
+    paintTrack();
     paintDeck();
     paintDetails();
-    paintPulseRail(stats);
+    paintPulseRail();
   }
 
   function openMenu() {
@@ -1043,6 +1299,7 @@
     opts = opts || {};
     var wasOpen = els.details && !els.details.hidden;
     detailsFor = null;
+    editingNote = null;
     if (els.details) els.details.hidden = true;
     syncInert();
     if (wasOpen && !opts.silent) restore(focusDetails, els.menuBtn);
@@ -1059,33 +1316,21 @@
   }
 
   function applyLocalDecision(jobId, action) {
-    var before = ringInfo();
     pushUndo(jobId, action);
     salaryFor = null;
     state = SJ.decide(state, jobId, action, today(), new Date());
     persist();
-    var after = ringInfo();
-    var crossed = before.done < before.target && after.target > 0 && after.done >= after.target;
-    if (action === "save") announce("Saved locally");
+    if (action === "save") announce("Added to shortlist");
     else if (action === "applied") announce("Marked applied locally");
     else announce("Skipped");
     setStatus("Saved on this device. Tap Sync to push to GitHub.");
     paint();
-    if (crossed) {
-      var target = after.target;
-      els.celebrate.innerHTML =
-        "<strong>" + target + "/" + target + "</strong><span>Daily goal complete</span>";
-      els.celebrate.hidden = false;
-      window.setTimeout(function () {
-        els.celebrate.hidden = true;
-      }, 2200);
-    }
   }
 
   function act(action) {
     if (animating) return;
     var deck = currentDeck();
-    if (!deck.length || view !== "deck" || isGated()) return;
+    if (!deck.length || view !== "deck") return;
     closeDetails({ silent: true });
     applyLocalDecision(deck[0].id, action);
   }
@@ -1097,6 +1342,59 @@
     persist();
     announce("Undid " + entry.action);
     paint();
+  }
+
+  function copyText(text) {
+    var value = String(text || "");
+    if (!value) return Promise.resolve(false);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(value).then(
+        function () {
+          return true;
+        },
+        function () {
+          return fallbackCopy(value);
+        }
+      );
+    }
+    return Promise.resolve(fallbackCopy(value));
+  }
+
+  function fallbackCopy(value) {
+    var area = document.createElement("textarea");
+    area.value = value;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.left = "-9999px";
+    document.body.appendChild(area);
+    area.select();
+    var ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch (err) {
+      ok = false;
+    }
+    area.remove();
+    return ok;
+  }
+
+  function downloadIcs() {
+    var text = SJ.weeklyBlockIcs(state.weeklyBlock, new Date());
+    if (!text) {
+      setStatus("Choose a weekly block before downloading the calendar file.");
+      openMenu();
+      return;
+    }
+    var blob = new Blob([text], { type: "text/calendar" });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement("a");
+    link.href = url;
+    link.download = "jobs-weekly-block.ics";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setStatus("Downloaded jobs-weekly-block.ics. Nothing was written to a calendar.");
   }
 
   function queueSync() {
@@ -1259,9 +1557,9 @@
   function bindDrag(event) {
     if (event.button != null && event.button !== 0) return;
     var card = event.target.closest(".role");
-    if (!card || !els.gate.hidden) return;
+    if (!card) return;
     if (!els.menu.hidden || !els.details.hidden || (els.confirm && !els.confirm.hidden)) return;
-    if (event.target.closest("a, button, select, label, input")) return;
+    if (event.target.closest("a, button, select, label, input, textarea")) return;
     drag = {
       id: card.getAttribute("data-id"),
       x: event.clientX,
@@ -1452,13 +1750,22 @@
       paint();
       queueSync();
     } else if (request.action === "remove-saved") {
-      announce("Removed from Saved");
+      announce("Removed from shortlist");
       paint();
     } else if (request.action === "remove-applied") {
       announce("Removed from Applied");
       paint();
     } else if (request.action === "reset-skipped") {
       announce("Restored " + mutation.count + " skipped roles");
+      paint();
+    } else if (request.action === "outreach-sent") {
+      announce("Marked sent. Follow-up reminder scheduled.");
+      paint();
+    } else if (request.action === "outreach-replied" || request.action === "log-reply") {
+      announce("Reply logged");
+      paint();
+    } else if (request.action === "remove-outreach") {
+      announce("Removed from outreach");
       paint();
     }
     restore(prev, els.menuBtn);
@@ -1485,11 +1792,244 @@
   }
 
   function setView(nextView) {
-    if (nextView !== "deck" && nextView !== "list" && nextView !== "saved" && nextView !== "applied") {
-      nextView = "deck";
-    }
+    if (VIEWS.indexOf(nextView) === -1) nextView = "home";
     view = nextView;
+    editingNote = null;
     paint();
+  }
+
+  function saveNoteFromDom(jobId) {
+    var researchEl = document.querySelector('[data-research-input="' + jobId + '"]');
+    var ideaEl = document.querySelector('[data-idea-input="' + jobId + '"]');
+    state = SJ.setRoleNote(
+      state,
+      jobId,
+      {
+        companyResearch: researchEl ? researchEl.value : "",
+        idea: ideaEl ? ideaEl.value : "",
+      },
+      new Date()
+    );
+    persist();
+    editingNote = null;
+    announce("Note saved on this device");
+    setStatus("Saved on this device. Tap Sync to push to GitHub.");
+    paint();
+  }
+
+  function saveOutreachDraftsFromDom() {
+    (state.outreach || []).forEach(function (person) {
+      var ask = document.querySelector('[data-ask="' + person.id + '"]');
+      var intro = document.querySelector('[data-intro="' + person.id + '"]');
+      if (!ask && !intro) return;
+      state = SJ.updateOutreach(
+        state,
+        person.id,
+        {
+          askDraft: ask ? ask.value : person.askDraft,
+          introDraft: intro ? intro.value : person.introDraft,
+        },
+        new Date()
+      );
+    });
+    persist();
+  }
+
+  function onWorkspaceClick(event) {
+    if (event.target.closest("[data-pack-action]")) {
+      event.preventDefault();
+      requestPackAction(event.target.closest("[data-pack-action]").getAttribute("data-pack-action"), event.target);
+      return;
+    }
+    var openDemo = event.target.closest("[data-open-demo], [data-open-block]");
+    if (openDemo) {
+      openMenu();
+      return;
+    }
+    if (event.target.closest("[data-download-ics]")) {
+      downloadIcs();
+      return;
+    }
+    var editNote = event.target.closest("[data-edit-note]");
+    if (editNote) {
+      editingNote = editNote.getAttribute("data-edit-note");
+      paint();
+      return;
+    }
+    var saveNote = event.target.closest("[data-save-note]");
+    if (saveNote) {
+      saveNoteFromDom(saveNote.getAttribute("data-save-note"));
+      return;
+    }
+    var copyDemo = event.target.closest("[data-copy-demo]");
+    if (copyDemo) {
+      var job = jobById(copyDemo.getAttribute("data-copy-demo"));
+      if (!job) return;
+      if (!SJ.demoReady(state)) {
+        openMenu();
+        return;
+      }
+      copyText(SJ.demoPasteLine(job, state)).then(function (ok) {
+        announce(ok ? "Paste line copied" : "Could not copy");
+        setStatus(ok ? "Copied the demo line. Paste it yourself — nothing was sent." : "Copy failed");
+      });
+      return;
+    }
+    var attach = event.target.closest("[data-attach-demo]");
+    if (attach) {
+      if (!SJ.demoReady(state)) {
+        openMenu();
+        return;
+      }
+      state = SJ.attachDemo(state, attach.getAttribute("data-attach-demo"), new Date());
+      persist();
+      announce("Demo marked attached");
+      paint();
+      return;
+    }
+    var remind = event.target.closest("[data-remind]");
+    if (remind) {
+      var kind = remind.getAttribute("data-remind");
+      var target = remind.getAttribute("data-target");
+      if (kind === "application") openDetails(target, remind);
+      else setView("outreach");
+      return;
+    }
+    var copyAsk = event.target.closest("[data-copy-ask]");
+    if (copyAsk) {
+      saveOutreachDraftsFromDom();
+      var askPerson = outreachById(copyAsk.getAttribute("data-copy-ask"));
+      copyText(askPerson ? askPerson.askDraft : "").then(function (ok) {
+        announce(ok ? "Ask copied" : "Could not copy");
+      });
+      return;
+    }
+    var copyIntro = event.target.closest("[data-copy-intro]");
+    if (copyIntro) {
+      saveOutreachDraftsFromDom();
+      var introPerson = outreachById(copyIntro.getAttribute("data-copy-intro"));
+      copyText(introPerson ? introPerson.introDraft : "").then(function (ok) {
+        announce(ok ? "Intro copied" : "Could not copy");
+      });
+      return;
+    }
+    var markSent = event.target.closest("[data-mark-sent]");
+    if (markSent) {
+      saveOutreachDraftsFromDom();
+      var sentPerson = outreachById(markSent.getAttribute("data-mark-sent"));
+      var sentReq = SJ.mutationConfirmationFor("outreach-sent", {
+        id: markSent.getAttribute("data-mark-sent"),
+        name: sentPerson ? sentPerson.name : "",
+      });
+      if (sentReq) {
+        sentReq.today = today();
+        sentReq.detail = "The app will not send the message. This only updates your tracker.";
+        openConfirmDialog(sentReq, markSent);
+      }
+      return;
+    }
+    var markFollow = event.target.closest("[data-mark-follow]");
+    if (markFollow) {
+      state = SJ.markOutreachFollowedUp(state, markFollow.getAttribute("data-mark-follow"), new Date());
+      persist();
+      paint();
+      return;
+    }
+    var markReplied = event.target.closest("[data-mark-replied]");
+    if (markReplied) {
+      var repliedPerson = outreachById(markReplied.getAttribute("data-mark-replied"));
+      var repliedReq = SJ.mutationConfirmationFor("outreach-replied", {
+        id: markReplied.getAttribute("data-mark-replied"),
+        name: repliedPerson ? repliedPerson.name : "",
+      });
+      if (repliedReq) {
+        repliedReq.today = today();
+        openConfirmDialog(repliedReq, markReplied);
+      }
+      return;
+    }
+    var markThanks = event.target.closest("[data-mark-thanks]");
+    if (markThanks) {
+      state = SJ.markOutreachThanked(state, markThanks.getAttribute("data-mark-thanks"), new Date());
+      persist();
+      paint();
+      return;
+    }
+    var refresh = event.target.closest("[data-refresh-draft]");
+    if (refresh) {
+      state = SJ.fillOutreachDrafts(state, refresh.getAttribute("data-refresh-draft"), feedJobs(), new Date(), true);
+      persist();
+      paint();
+      return;
+    }
+    var removeOut = event.target.closest("[data-remove-outreach]");
+    if (removeOut) {
+      var removePerson = outreachById(removeOut.getAttribute("data-remove-outreach"));
+      var removeReq = SJ.mutationConfirmationFor("remove-outreach", {
+        id: removeOut.getAttribute("data-remove-outreach"),
+        name: removePerson ? removePerson.name : "",
+      });
+      if (removeReq) openConfirmDialog(removeReq, removeOut);
+      return;
+    }
+    var logReply = event.target.closest("[data-log-reply]");
+    if (logReply) {
+      var replyJob = jobById(logReply.getAttribute("data-log-reply"));
+      var logReq = SJ.mutationConfirmationFor("log-reply", {
+        id: logReply.getAttribute("data-log-reply"),
+        title: replyJob ? replyJob.title : "",
+        company: replyJob ? replyJob.company : "",
+      });
+      if (logReq) {
+        logReq.today = today();
+        openConfirmDialog(logReq, logReply);
+      }
+      return;
+    }
+    var addBtn = event.target.closest("#btn-add-outreach");
+    if (addBtn) {
+      var nameEl = $("out-name");
+      var name = nameEl ? nameEl.value.trim() : "";
+      if (!name) {
+        setStatus("Add a name before drafting outreach.");
+        return;
+      }
+      var added = SJ.addOutreach(
+        state,
+        {
+          name: name,
+          roleCompany: $("out-role") ? $("out-role").value : "",
+          profileUrl: $("out-url") ? $("out-url").value : "",
+          jobId: $("out-job") ? $("out-job").value : "",
+          homework: $("out-home") ? $("out-home").value : "",
+        },
+        new Date()
+      );
+      state = SJ.fillOutreachDrafts(added.state, added.id, feedJobs(), new Date(), true);
+      persist();
+      announce("Outreach draft ready");
+      paint();
+      return;
+    }
+    var quickSave = event.target.closest("[data-quick-save]");
+    if (quickSave) {
+      applyLocalDecision(quickSave.getAttribute("data-quick-save"), "save");
+      return;
+    }
+    var removeSaved = event.target.closest("[data-remove-saved]");
+    if (removeSaved) {
+      var savedJob = jobById(removeSaved.getAttribute("data-remove-saved"));
+      if (!savedJob) return;
+      var req = SJ.mutationConfirmationFor("remove-saved", {
+        id: savedJob.id,
+        title: savedJob.title,
+        company: savedJob.company,
+      });
+      if (req) openConfirmDialog(req, removeSaved);
+      return;
+    }
+    var opener = event.target.closest("[data-open]");
+    if (opener) openDetails(opener.getAttribute("data-open"), opener);
   }
 
   function bind() {
@@ -1513,17 +2053,13 @@
       els.tabs.addEventListener("click", function (event) {
         var tab = event.target.closest("[data-tab]");
         if (!tab) return;
+        if (view === "outreach") saveOutreachDraftsFromDom();
         setView(tab.getAttribute("data-tab"));
       });
     }
     if (els.attentionBanner) {
       els.attentionBanner.addEventListener("click", function () {
-        setView("applied");
-      });
-    }
-    if (els.gateOpenSaved) {
-      els.gateOpenSaved.addEventListener("click", function () {
-        setView("saved");
+        setView("home");
       });
     }
     if (els.clearFiltersBtn) {
@@ -1537,6 +2073,41 @@
         openConfirmDialog(req, els.resetSkippedBtn);
       });
     }
+    if (els.saveDemoBtn) {
+      els.saveDemoBtn.addEventListener("click", function () {
+        var url = els.demoUrl ? els.demoUrl.value.trim() : "";
+        if (url && !SJ.safeHttpUrl(url)) {
+          setStatus("Demo URL must start with http:// or https://");
+          return;
+        }
+        state = SJ.setDemo(
+          state,
+          { url: url, description: els.demoDesc ? els.demoDesc.value : "" },
+          new Date()
+        );
+        persist();
+        announce("Demo link saved on this device");
+        setStatus("Saved on this device. Tap Sync to push to GitHub.");
+        paint();
+      });
+    }
+    if (els.saveBlockBtn) {
+      els.saveBlockBtn.addEventListener("click", function () {
+        state = SJ.setWeeklyBlock(
+          state,
+          {
+            weekday: els.blockWeekday ? els.blockWeekday.value : "",
+            startTime: els.blockTime ? els.blockTime.value : "",
+            durationMin: els.blockDuration ? els.blockDuration.value : "",
+          },
+          new Date()
+        );
+        persist();
+        announce("Weekly block saved");
+        paint();
+      });
+    }
+    if (els.icsBtn) els.icsBtn.addEventListener("click", downloadIcs);
     els.menu.addEventListener("click", function (event) {
       var opener = event.target.closest("[data-open]");
       if (!opener) return;
@@ -1557,41 +2128,12 @@
       });
     }
 
-    function onPackClick(event) {
-      var packBtn = event.target.closest("[data-pack-action]");
-      if (!packBtn) return false;
-      event.preventDefault();
-      requestPackAction(packBtn.getAttribute("data-pack-action"), packBtn);
-      return true;
-    }
-
-    function onPanelClick(event) {
-      if (onPackClick(event)) return;
-      var quickSave = event.target.closest("[data-quick-save]");
-      if (quickSave) {
-        applyLocalDecision(quickSave.getAttribute("data-quick-save"), "save");
-        return;
-      }
-      var removeSaved = event.target.closest("[data-remove-saved]");
-      if (removeSaved) {
-        var job = jobById(removeSaved.getAttribute("data-remove-saved"));
-        if (!job) return;
-        var req = SJ.mutationConfirmationFor("remove-saved", {
-          id: job.id,
-          title: job.title,
-          company: job.company,
-        });
-        if (req) openConfirmDialog(req, removeSaved);
-        return;
-      }
-      var opener = event.target.closest("[data-open]");
-      if (opener) {
-        openDetails(opener.getAttribute("data-open"), opener);
-      }
-    }
-
     els.deck.addEventListener("click", function (event) {
-      if (onPackClick(event)) return;
+      if (event.target.closest("[data-pack-action]")) {
+        event.preventDefault();
+        requestPackAction(event.target.closest("[data-pack-action]").getAttribute("data-pack-action"), event.target);
+        return;
+      }
       if (event.target.closest("[data-salary]")) {
         var role = event.target.closest(".role");
         var id = role ? role.getAttribute("data-id") : "";
@@ -1608,14 +2150,32 @@
       openDetails(card.getAttribute("data-id"), details);
     });
 
-    if (els.listView) els.listView.addEventListener("click", onPanelClick);
-    if (els.savedView) els.savedView.addEventListener("click", onPanelClick);
-    if (els.appliedView) els.appliedView.addEventListener("click", onPanelClick);
-    if (els.pulseRail) els.pulseRail.addEventListener("click", onPanelClick);
+    if (els.homeView) els.homeView.addEventListener("click", onWorkspaceClick);
+    if (els.listView) els.listView.addEventListener("click", onWorkspaceClick);
+    if (els.outreachView) {
+      els.outreachView.addEventListener("click", onWorkspaceClick);
+      els.outreachView.addEventListener("change", function () {
+        saveOutreachDraftsFromDom();
+      });
+    }
+    if (els.trackView) els.trackView.addEventListener("click", onWorkspaceClick);
+    if (els.pulseRail) els.pulseRail.addEventListener("click", onWorkspaceClick);
 
     if (els.details) {
       els.details.addEventListener("click", function (event) {
-        if (onPackClick(event)) return;
+        if (event.target.closest("[data-pack-action]")) {
+          event.preventDefault();
+          requestPackAction(event.target.closest("[data-pack-action]").getAttribute("data-pack-action"), event.target);
+          return;
+        }
+        if (
+          event.target.closest(
+            "[data-edit-note], [data-save-note], [data-copy-demo], [data-attach-demo], [data-open-demo], [data-log-reply]"
+          )
+        ) {
+          onWorkspaceClick(event);
+          return;
+        }
         var detailAct = event.target.closest("[data-detail-act]");
         if (detailAct && detailsFor) {
           var action = detailAct.getAttribute("data-detail-act");
@@ -1639,12 +2199,6 @@
     });
 
     document.addEventListener("change", onStatusChange);
-
-    els.more.addEventListener("click", function () {
-      state = SJ.dismissGate(state, today(), new Date());
-      persist();
-      paint();
-    });
 
     els.connect.addEventListener("click", onConnect);
     els.exportBtn.addEventListener("click", exportState);
@@ -1719,21 +2273,19 @@
       feedPill: $("feed-pill"),
       status: $("sync-status"),
       live: $("action-status"),
-      goalCount: $("goal-count"),
-      goalRing: $("goal-ring"),
-      openLeft: $("open-left"),
-      goalValue: $("goal-ring-value"),
       quick: $("quick-filters"),
       tabs: document.querySelector(".view-tabs"),
-      tabSavedCount: $("tab-saved-count"),
+      tabOutreachCount: $("tab-outreach-count"),
       tabAppliedCount: $("tab-applied-count"),
       attentionBanner: $("attention-banner"),
       listToolbar: $("list-toolbar"),
       listSearch: $("list-search"),
       listBuckets: $("list-buckets"),
       listSort: $("list-sort"),
+      homeView: $("home-view"),
       listView: $("list-view"),
-      savedView: $("saved-view"),
+      outreachView: $("outreach-view"),
+      trackView: $("track-view"),
       appliedView: $("applied-view"),
       pulseRail: $("pulse-rail"),
       confirm: $("confirm-sheet"),
@@ -1751,15 +2303,10 @@
       undoBtn: $("undo-btn"),
       dockDetailsBtn: $("dock-details-btn"),
       gestureHint: $("gesture-hint"),
-      gate: $("goal-gate"),
-      gateTitle: $("goal-gate-title"),
-      more: $("review-more"),
-      gateOpenSaved: $("gate-open-saved"),
       note: $("menu-note"),
       menuSync: $("menu-sync"),
       connect: $("btn-connect"),
       exportBtn: $("btn-export"),
-      celebrate: $("celebrate"),
       menu: $("menu-sheet"),
       menuBtn: $("menu-btn"),
       menuDot: $("menu-dot"),
@@ -1768,6 +2315,14 @@
       detailsBody: $("details-body"),
       detailsApply: $("details-apply"),
       fullscreen: $("fullscreen-btn"),
+      demoUrl: $("demo-url"),
+      demoDesc: $("demo-desc"),
+      saveDemoBtn: $("btn-save-demo"),
+      blockWeekday: $("block-weekday"),
+      blockTime: $("block-time"),
+      blockDuration: $("block-duration"),
+      saveBlockBtn: $("btn-save-block"),
+      icsBtn: $("btn-ics"),
     };
     loadLocal();
     bind();
@@ -1787,9 +2342,10 @@
         paint();
       })
       .catch(function (err) {
-        els.deck.innerHTML =
-          '<p class="empty">' + escapeHtml(err && err.message ? err.message : "Could not load jobs") + "</p>";
-        els.actions.hidden = true;
+        if (els.homeView) {
+          els.homeView.innerHTML =
+            '<p class="empty">' + escapeHtml(err && err.message ? err.message : "Could not load jobs") + "</p>";
+        }
       });
   }
 

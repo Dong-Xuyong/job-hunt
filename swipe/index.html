@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="description" content="Swipe Jobs — triage GenAI &amp; RAG roles, track follow-ups, and review application packs." />
+  <meta name="description" content="Swipe Jobs — a weekly GenAI shortlist, demo attach, outreach drafts, and application tracking." />
   <meta name="theme-color" content="#f6f4ef" />
   <title>Jobs</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💼</text></svg>" />
@@ -13,11 +13,11 @@
   <script src="../dong-ui/theme.js"></script>
   <link rel="stylesheet" href="../dong-ui/theme.css?v=1" />
   <link rel="stylesheet" href="/ui/shell.css?v=1" />
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles.css?v=9" />
 </head>
 <body class="dx">
   <div class="swipe-app" id="swipe-app">
-    <a class="skip-link" href="#deck">Skip to the role</a>
+    <a class="skip-link" href="#home-view">Skip to this week</a>
     <header class="dong-topbar nav-glass dx-header">
       <div class="topbar-brand">
         <h1 class="dx-title"><a class="dx-title-link" href="https://dong-xuyong.github.io/" aria-label="Back to Hub" title="Back to Hub">Jobs</a></h1>
@@ -39,22 +39,12 @@
       <div class="workspace-grid">
         <div class="stage">
           <div class="stage-bar">
-            <div class="goal-block">
-              <div class="goal-ring" id="goal-ring" role="img" aria-label="0 of 15 open roles reviewed today. 0 open roles left.">
-                <svg viewBox="0 0 36 36" aria-hidden="true">
-                  <circle class="goal-ring-track" cx="18" cy="18" r="15.5" fill="none" stroke-width="3"></circle>
-                  <circle id="goal-ring-value" class="goal-ring-value" cx="18" cy="18" r="15.5" fill="none" stroke-width="3" stroke-linecap="round"></circle>
-                </svg>
-                <span id="goal-count">0/15</span>
-              </div>
-              <span id="open-left" class="open-left">0 open</span>
-            </div>
-
             <div class="view-tabs" role="tablist" aria-label="Jobs views">
-              <button type="button" class="tab ui-chip is-on" data-tab="deck" role="tab" aria-selected="true">Deck</button>
+              <button type="button" class="tab ui-chip is-on" data-tab="home" role="tab" aria-selected="true">Home</button>
+              <button type="button" class="tab ui-chip" data-tab="deck" role="tab" aria-selected="false">Deck</button>
               <button type="button" class="tab ui-chip" data-tab="list" role="tab" aria-selected="false">List</button>
-              <button type="button" class="tab ui-chip" data-tab="saved" role="tab" aria-selected="false">Saved <span id="tab-saved-count" class="tab-badge" hidden>0</span></button>
-              <button type="button" class="tab ui-chip" data-tab="applied" role="tab" aria-selected="false">Applied <span id="tab-applied-count" class="tab-badge" hidden>0</span></button>
+              <button type="button" class="tab ui-chip" data-tab="outreach" role="tab" aria-selected="false">Out <span id="tab-outreach-count" class="tab-badge" hidden>0</span></button>
+              <button type="button" class="tab ui-chip" data-tab="track" role="tab" aria-selected="false">Track <span id="tab-applied-count" class="tab-badge" hidden>0</span></button>
             </div>
 
             <button type="button" id="fullscreen-btn" class="icon-btn jobs-fullscreen-btn" aria-pressed="false" aria-label="Full screen">
@@ -65,7 +55,7 @@
 
           <button type="button" id="attention-banner" class="attention-banner ui-card" hidden></button>
 
-          <div id="quick-filters" class="quick-filters ui-card"></div>
+          <div id="quick-filters" class="quick-filters ui-card" hidden></div>
 
           <div id="list-toolbar" class="list-toolbar ui-card" hidden>
             <div class="list-search-row">
@@ -86,25 +76,15 @@
             <div id="list-buckets" class="bucket-pills" role="group" aria-label="Filter by status"></div>
           </div>
 
+          <div id="home-view" class="panel-view ui-card"></div>
           <div id="list-view" class="panel-view ui-card" hidden></div>
-          <div id="saved-view" class="panel-view ui-card" hidden></div>
+          <div id="outreach-view" class="panel-view ui-card" hidden></div>
+          <div id="track-view" class="panel-view ui-card" hidden></div>
           <div id="applied-view" class="applied-view ui-card" hidden></div>
 
-          <div id="goal-gate" class="goal-gate" hidden>
-            <div class="goal-gate-card ui-card">
-              <span class="goal-gate-icon" aria-hidden="true">✦</span>
-              <p id="goal-gate-title" class="goal-gate-title">Daily goal complete. 15/15.</p>
-              <p id="goal-gate-sub" class="goal-gate-sub">Nice pace. Review your Saved shortlist, check Applied follow-ups, or keep triaging.</p>
-              <div class="goal-gate-actions">
-                <button type="button" id="review-more" class="ui-btn dx-btn review-more">Review more</button>
-                <button type="button" id="gate-open-saved" class="ui-btn ui-btn-ghost dx-btn dx-btn--ghost">View Saved</button>
-              </div>
-            </div>
-          </div>
+          <div id="deck" class="deck" tabindex="-1" hidden></div>
 
-          <div id="deck" class="deck" tabindex="-1"></div>
-
-          <div id="actions" class="actions">
+          <div id="actions" class="actions" hidden>
             <button type="button" class="ui-btn ui-btn-ghost dx-btn dx-btn--ghost action-skip" data-action="skip" aria-label="Skip role">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
               <span>Skip</span>
@@ -117,20 +97,15 @@
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>
               <span>Details</span>
             </button>
-            <button type="button" class="ui-btn dx-btn action-save" data-action="save" aria-label="Save role">
+            <button type="button" class="ui-btn dx-btn action-save" data-action="save" aria-label="Save role to shortlist">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-              <span>Save</span>
+              <span>Shortlist</span>
             </button>
           </div>
-          <p id="gesture-hint" class="gesture-hint" aria-hidden="true">Swipe ← Skip · ↑ Applied · → Save</p>
+          <p id="gesture-hint" class="gesture-hint" hidden aria-hidden="true">Swipe ← Skip · ↑ Applied · → Shortlist</p>
         </div>
 
-        <aside id="pulse-rail" class="pulse-rail" aria-label="Job hunt pulse"></aside>
-      </div>
-
-      <div id="celebrate" class="celebrate ui-card" hidden role="status">
-        <strong>15/15</strong>
-        <span>Daily goal complete</span>
+        <aside id="pulse-rail" class="pulse-rail" aria-label="This week"></aside>
       </div>
     </main>
   </div>
@@ -149,8 +124,38 @@
         <button type="button" id="btn-clear-filters" class="ui-btn ui-btn-ghost tool-btn" hidden>Reset filters</button>
         <button type="button" id="btn-reset-skipped" class="ui-btn ui-btn-ghost tool-btn tool-btn--warn" hidden>Restore skipped roles</button>
       </div>
+      <section aria-labelledby="demo-heading">
+        <h3 id="demo-heading">RAG demo link</h3>
+        <p class="fine">Set this once. Shortlist cards copy a paste-ready line that includes the link and the role idea. Nothing is sent from this app.</p>
+        <label class="field-label" for="demo-url">Demo URL</label>
+        <input id="demo-url" class="field-input" type="url" inputmode="url" placeholder="https://" autocomplete="off" />
+        <label class="field-label" for="demo-desc">One-line description</label>
+        <input id="demo-desc" class="field-input" type="text" maxlength="140" placeholder="What the demo shows" autocomplete="off" />
+        <button type="button" id="btn-save-demo" class="ui-btn tool-btn">Save demo link</button>
+      </section>
+      <section aria-labelledby="block-heading">
+        <h3 id="block-heading">Weekly application block</h3>
+        <p class="fine">Pick one weekday, start time, and duration in Europe/Lisbon. The app does not write to any calendar.</p>
+        <label class="field-label" for="block-weekday">Weekday</label>
+        <select id="block-weekday" class="field-input">
+          <option value="">Choose a day</option>
+          <option value="1">Monday</option>
+          <option value="2">Tuesday</option>
+          <option value="3">Wednesday</option>
+          <option value="4">Thursday</option>
+          <option value="5">Friday</option>
+          <option value="6">Saturday</option>
+          <option value="7">Sunday</option>
+        </select>
+        <label class="field-label" for="block-time">Start time</label>
+        <input id="block-time" class="field-input" type="time" />
+        <label class="field-label" for="block-duration">Duration (minutes)</label>
+        <input id="block-duration" class="field-input" type="number" min="15" max="240" step="15" placeholder="90" />
+        <button type="button" id="btn-save-block" class="ui-btn tool-btn">Save weekly block</button>
+        <button type="button" id="btn-ics" class="ui-btn ui-btn-ghost tool-btn">Download .ics</button>
+      </section>
       <section aria-labelledby="saved-heading">
-        <h3 id="saved-heading">Saved</h3>
+        <h3 id="saved-heading">Shortlist saves</h3>
         <div id="saved-list"></div>
       </section>
       <section aria-labelledby="applied-heading">
@@ -198,7 +203,7 @@
   </div>
 
   <script src="../dong-ui/gh-sync.js?v=1"></script>
-  <script src="logic.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="logic.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

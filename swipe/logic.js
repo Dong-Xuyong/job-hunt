@@ -30,6 +30,12 @@
       approved: [],
       days: {},
       reviewMore: {},
+      roleNotes: [],
+      demo: { url: "", description: "", updatedAt: null },
+      demoAttached: [],
+      outreach: [],
+      replies: [],
+      weeklyBlock: { weekday: null, startTime: "", durationMin: null, updatedAt: null },
     };
   }
 
@@ -205,15 +211,49 @@
       if (Object.prototype.hasOwnProperty.call(state, key)) return;
       state[key] = value[key];
     });
-    ["saved", "applied", "skipped", "approved"].forEach(function (key) {
+    ["saved", "applied", "skipped", "approved", "roleNotes", "demoAttached", "outreach", "replies"].forEach(function (key) {
       state[key] = Array.isArray(value[key]) ? value[key].filter(isRecord) : [];
     });
     state.days = isRecord(value.days) ? value.days : {};
     state.reviewMore = isRecord(value.reviewMore) ? value.reviewMore : {};
+    state.demo = normalizeDemo(value.demo);
+    state.weeklyBlock = normalizeWeeklyBlock(value.weeklyBlock);
     state.updatedAt = typeof value.updatedAt === "string" ? value.updatedAt : null;
     state.app = "jobs-swipe";
     state.schemaVersion = 1;
     return state;
+  }
+
+  function normalizeDemo(value) {
+    var demo = { url: "", description: "", updatedAt: null };
+    if (!isRecord(value)) return demo;
+    demo.url = typeof value.url === "string" ? value.url : "";
+    demo.description = typeof value.description === "string" ? value.description : "";
+    demo.updatedAt = typeof value.updatedAt === "string" ? value.updatedAt : null;
+    Object.keys(value).forEach(function (key) {
+      if (key === "url" || key === "description" || key === "updatedAt") return;
+      demo[key] = value[key];
+    });
+    return demo;
+  }
+
+  function normalizeWeeklyBlock(value) {
+    var block = { weekday: null, startTime: "", durationMin: null, updatedAt: null };
+    if (!isRecord(value)) return block;
+    var weekday = value.weekday;
+    if (typeof weekday === "number" && weekday >= 1 && weekday <= 7 && weekday === Math.floor(weekday)) {
+      block.weekday = weekday;
+    }
+    block.startTime = typeof value.startTime === "string" ? value.startTime : "";
+    if (typeof value.durationMin === "number" && value.durationMin > 0 && value.durationMin === Math.floor(value.durationMin)) {
+      block.durationMin = value.durationMin;
+    }
+    block.updatedAt = typeof value.updatedAt === "string" ? value.updatedAt : null;
+    Object.keys(value).forEach(function (key) {
+      if (key === "weekday" || key === "startTime" || key === "durationMin" || key === "updatedAt") return;
+      block[key] = value[key];
+    });
+    return block;
   }
 
   function mergeState(base, local, remote) {
@@ -1475,6 +1515,55 @@
         cancelLabel: "Cancel",
       };
     }
+    if (action === "outreach-sent") {
+      if (!payload.id) return null;
+      var sentName = shownText(payload.name) || "this person";
+      return {
+        action: "outreach-sent",
+        id: String(payload.id),
+        tone: "accent",
+        message: "Mark the note to " + sentName + " as sent? This only updates your tracker. The app does not send it.",
+        confirmLabel: "Mark sent",
+        cancelLabel: "Cancel",
+      };
+    }
+    if (action === "outreach-replied") {
+      if (!payload.id) return null;
+      var replyName = shownText(payload.name) || "this person";
+      return {
+        action: "outreach-replied",
+        id: String(payload.id),
+        tone: "accent",
+        message: "Log a reply from " + replyName + " and schedule a thank-you reminder?",
+        confirmLabel: "Log reply",
+        cancelLabel: "Cancel",
+      };
+    }
+    if (action === "log-reply") {
+      if (!payload.id) return null;
+      var replyRole = shownText(payload.title) || "this role";
+      var replyCo = shownText(payload.company) || "this company";
+      return {
+        action: "log-reply",
+        id: String(payload.id),
+        tone: "accent",
+        message: "Log a reply for " + replyRole + " at " + replyCo + "?",
+        confirmLabel: "Log reply",
+        cancelLabel: "Cancel",
+      };
+    }
+    if (action === "remove-outreach") {
+      if (!payload.id) return null;
+      var removeName = shownText(payload.name) || "this person";
+      return {
+        action: "remove-outreach",
+        id: String(payload.id),
+        tone: "danger",
+        message: "Remove " + removeName + " from the outreach tracker?",
+        confirmLabel: "Remove",
+        cancelLabel: "Cancel",
+      };
+    }
     return null;
   }
 
@@ -1506,6 +1595,30 @@
       var reset = resetSkipped(state, now);
       if (!reset.count) return { state: state, wrote: false };
       return { state: reset.state, wrote: true, count: reset.count };
+    }
+    if (pending.action === "outreach-sent") {
+      if (!pending.id) return { state: state, wrote: false };
+      var sentState = markOutreachSent(state, pending.id, pending.today, now);
+      if (sameJson(sentState, normalizeState(state))) return { state: state, wrote: false };
+      return { state: sentState, wrote: true, id: String(pending.id) };
+    }
+    if (pending.action === "outreach-replied") {
+      if (!pending.id) return { state: state, wrote: false };
+      var repliedState = markOutreachReplied(state, pending.id, pending.today, now);
+      if (sameJson(repliedState, normalizeState(state))) return { state: state, wrote: false };
+      return { state: repliedState, wrote: true, id: String(pending.id) };
+    }
+    if (pending.action === "log-reply") {
+      if (!pending.id) return { state: state, wrote: false };
+      var logged = logApplicationReply(state, pending.id, pending.today, now);
+      if (sameJson(logged, normalizeState(state))) return { state: state, wrote: false };
+      return { state: logged, wrote: true, id: String(pending.id) };
+    }
+    if (pending.action === "remove-outreach") {
+      if (!pending.id) return { state: state, wrote: false };
+      var afterOutreach = removeOutreach(state, pending.id, now);
+      if (sameJson(afterOutreach, normalizeState(state))) return { state: state, wrote: false };
+      return { state: afterOutreach, wrote: true, id: String(pending.id) };
     }
     return { state: state, wrote: false };
   }
@@ -1770,9 +1883,18 @@
               escapeHtml(url) +
               '" target="_blank" rel="noopener noreferrer">Posting ↗</a>'
             : "";
+          var replyBtn = "";
+          if (row.record && !applicationHasReply(row.record, job, state)) {
+            replyBtn =
+              '<button type="button" class="row-btn" data-log-reply="' +
+              escapeHtml(job.id) +
+              '">Log reply</button>';
+          } else if (row.record) {
+            replyBtn = '<span class="fine">Reply logged</span>';
+          }
           var foot =
-            statusSelect || openLink
-              ? '<div class="applied-card-foot">' + statusSelect + openLink + "</div>"
+            statusSelect || openLink || replyBtn
+              ? '<div class="applied-card-foot">' + statusSelect + replyBtn + openLink + "</div>"
               : "";
           return (
             '<article class="applied-card' +
@@ -1837,8 +1959,877 @@
       }
       if (job.stack != null && !Array.isArray(job.stack)) errors.push(where + " stack");
       if (job.seenAt && !/^\d{4}-\d{2}-\d{2}$/.test(job.seenAt)) errors.push(where + " seenAt");
+      if (job.companyResearch != null && typeof job.companyResearch !== "string") errors.push(where + " companyResearch");
+      if (job.idea != null && typeof job.idea !== "string") errors.push(where + " idea");
     });
     return errors;
+  }
+
+  var SHORTLIST_TARGET = 5;
+  var SHORTLIST_MAX = 10;
+  var OUTREACH_GOAL = 3;
+  var TREND_WEEKS = 8;
+  var FOLLOW_UP_DAYS = 7;
+  var THANK_YOU_DAYS = 2;
+  var WEEKDAYS = [
+    { id: 1, label: "Monday", short: "Mon", ics: "MO" },
+    { id: 2, label: "Tuesday", short: "Tue", ics: "TU" },
+    { id: 3, label: "Wednesday", short: "Wed", ics: "WE" },
+    { id: 4, label: "Thursday", short: "Thu", ics: "TH" },
+    { id: 5, label: "Friday", short: "Fri", ics: "FR" },
+    { id: 6, label: "Saturday", short: "Sat", ics: "SA" },
+    { id: 7, label: "Sunday", short: "Sun", ics: "SU" },
+  ];
+  var GENAI_SIGNALS = [
+    { id: "rag", re: /\brag\b/i },
+    { id: "genai", re: /\bgen-?ai\b|\bgenerative ai\b/i },
+    { id: "llm", re: /\bllms?\b/i },
+    { id: "evals", re: /\bevals?\b|\bevaluation\b/i },
+    { id: "agents", re: /\bagents?\b|\bagentic\b/i },
+    { id: "retrieval", re: /\bretrieval\b|\bembeddings?\b/i },
+  ];
+  var RESPONSE_RATE_COPY =
+    "Response rate is replies divided by applications in your tracker. A reply is interview, offer, rejected, a career stage past applied, or a reply you logged. Applications with no apply date still count in the rate, and they sit in a separate undated bucket on the weekly trend.";
+
+  function addDays(day, count) {
+    var start = parseDay(day);
+    if (start == null || typeof count !== "number") return "";
+    var next = new Date(start + count * 86400000);
+    var year = next.getUTCFullYear();
+    var month = String(next.getUTCMonth() + 1);
+    var date = String(next.getUTCDate());
+    if (month.length === 1) month = "0" + month;
+    if (date.length === 1) date = "0" + date;
+    return year + "-" + month + "-" + date;
+  }
+
+  function weekdayOf(day) {
+    var start = parseDay(day);
+    if (start == null) return 0;
+    var wd = new Date(start).getUTCDay();
+    return wd === 0 ? 7 : wd;
+  }
+
+  function weekStartMonday(day) {
+    var wd = weekdayOf(day);
+    if (!wd) return "";
+    return addDays(day, 1 - wd);
+  }
+
+  function lastWeeks(today, count) {
+    var n = typeof count === "number" && count > 0 ? Math.floor(count) : TREND_WEEKS;
+    var start = weekStartMonday(today);
+    if (!start) return [];
+    var weeks = [];
+    for (var i = n - 1; i >= 0; i--) weeks.push(addDays(start, -7 * i));
+    return weeks;
+  }
+
+  function dayInRange(day, start, end) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day || ""))) return false;
+    return String(day) >= String(start) && String(day) <= String(end);
+  }
+
+  function stampDay(value) {
+    var text = String(value || "");
+    return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : "";
+  }
+
+  function jobTextBlob(job) {
+    job = isRecord(job) ? job : {};
+    return [
+      job.title,
+      job.summary,
+      Array.isArray(job.stack) ? job.stack.join(" ") : "",
+      Array.isArray(job.responsibilities) ? job.responsibilities.join(" ") : "",
+      Array.isArray(job.fitReasons) ? job.fitReasons.join(" ") : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  function genaiSignals(job) {
+    var title = String((job && job.title) || "");
+    var stack = Array.isArray(job && job.stack) ? job.stack.join(" ") : "";
+    var summary = String((job && job.summary) || "");
+    var rest = jobTextBlob(job);
+    var found = [];
+    GENAI_SIGNALS.forEach(function (signal) {
+      var where = [];
+      if (signal.re.test(title)) where.push("title");
+      if (signal.re.test(stack)) where.push("stack");
+      if (signal.re.test(summary)) where.push("summary");
+      if (!where.length && signal.re.test(rest)) where.push("card");
+      if (where.length) found.push({ id: signal.id, where: where });
+    });
+    return found;
+  }
+
+  function recencyPoints(seenAt, today) {
+    var days = daysBetween(seenAt, today);
+    if (days == null) return 0;
+    if (days <= 7) return 20;
+    if (days <= 30) return 12;
+    if (days <= 90) return 6;
+    return 0;
+  }
+
+  function rankScore(job, today) {
+    job = isRecord(job) ? job : {};
+    var score = 0;
+    if (typeof job.fitScore === "number" && job.fitScore === job.fitScore) score += job.fitScore;
+    else {
+      var letter = priorityLetter(job);
+      if (letter === "A") score += 40;
+      else if (letter === "B") score += 25;
+      else if (letter === "C") score += 10;
+    }
+    var signals = genaiSignals(job);
+    signals.forEach(function (signal) {
+      if (signal.where.indexOf("title") !== -1) score += 18;
+      else if (signal.where.indexOf("stack") !== -1) score += 12;
+      else if (signal.where.indexOf("summary") !== -1) score += 8;
+      else score += 4;
+    });
+    var tier = locationTier(job);
+    if (tier === 1) score += 30;
+    else if (tier === 2) score += 22;
+    else if (tier === 3) score += 8;
+    score += recencyPoints(job.seenAt, today);
+    var pack = packBucket(job);
+    if (pack === "ready") score += 16;
+    else if (pack === "draft") score += 6;
+    return score;
+  }
+
+  function decidedIds(state, bucket) {
+    var ids = {};
+    (normalizeState(state)[bucket] || []).forEach(function (item) {
+      if (item && item.id != null) ids[String(item.id)] = true;
+    });
+    return ids;
+  }
+
+  function shortlistEligible(job, state) {
+    if (!isRecord(job) || job.id == null) return false;
+    if (isClosed(job) || isSubmittedStatus(job)) return false;
+    var key = String(job.id);
+    if (decidedIds(state, "applied")[key] || decidedIds(state, "skipped")[key]) return false;
+    var pack = typeof job.packStatus === "string" ? job.packStatus.trim().toLowerCase() : "";
+    if (pack === "submitted") return false;
+    return true;
+  }
+
+  function rankJobs(jobs, today) {
+    return (jobs || [])
+      .map(function (job, index) {
+        return { job: job, index: index, score: rankScore(job, today), signals: genaiSignals(job) };
+      })
+      .sort(function (a, b) {
+        if (b.score !== a.score) return b.score - a.score;
+        var tier = locationTier(a.job) - locationTier(b.job);
+        if (tier) return tier;
+        return String(a.job.id).localeCompare(String(b.job.id));
+      });
+  }
+
+  function buildShortlist(jobs, state, today) {
+    var normalized = normalizeState(state);
+    var savedIds = decidedIds(normalized, "saved");
+    var eligible = (jobs || []).filter(function (job) {
+      return shortlistEligible(job, normalized);
+    });
+    var ranked = rankJobs(eligible, today);
+    var saved = ranked.filter(function (row) {
+      return savedIds[String(row.job.id)];
+    });
+    var rest = ranked.filter(function (row) {
+      return !savedIds[String(row.job.id)] && row.signals.length;
+    });
+    var out = saved.slice(0, SHORTLIST_MAX);
+    var i = 0;
+    while (out.length < SHORTLIST_TARGET && i < rest.length) {
+      out.push(rest[i]);
+      i += 1;
+    }
+    while (out.length < 8 && i < rest.length) {
+      out.push(rest[i]);
+      i += 1;
+    }
+    return out.slice(0, SHORTLIST_MAX).map(function (row, index) {
+      return {
+        job: row.job,
+        score: row.score,
+        signals: row.signals,
+        saved: !!savedIds[String(row.job.id)],
+        rank: index + 1,
+      };
+    });
+  }
+
+  function recordById(list, id) {
+    var key = String(id);
+    var rows = Array.isArray(list) ? list : [];
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i] && String(rows[i].id) === key) return rows[i];
+    }
+    return null;
+  }
+
+  function startingResearch(job) {
+    job = isRecord(job) ? job : {};
+    var bits = [];
+    var title = shownText(job.title);
+    var company = shownText(job.company);
+    if (title && company) bits.push(title + " at " + company + ".");
+    else if (company) bits.push(company + ".");
+    var where = whereLine(job);
+    if (where) bits.push("Listed location: " + where + ".");
+    var summary = detailText(job.summary);
+    if (summary) bits.push(summary);
+    var stack = detailLines(Array.isArray(job.stack) ? job.stack : []);
+    if (stack.length) bits.push("Named stack: " + stack.join(", ") + ".");
+    var duties = detailLines(job.responsibilities);
+    if (!summary && duties.length) bits.push("The posting lists: " + duties.slice(0, 3).join("; ") + ".");
+    var reasons = whyItems(job);
+    if (!summary && reasons.length) bits.push("Recorded fit notes: " + reasons.slice(0, 2).join("; ") + ".");
+    return bits.join(" ");
+  }
+
+  function startingIdea(job) {
+    job = isRecord(job) ? job : {};
+    var duties = detailLines(job.responsibilities);
+    var reasons = whyItems(job);
+    var stack = detailLines(Array.isArray(job.stack) ? job.stack : []);
+    var hook = duties[0] || reasons[0] || (stack.length ? stack.slice(0, 3).join(", ") : "") || shownText(job.title);
+    if (!hook) return "Starting point: write one specific thing you would bring to this role, using only facts already on the card.";
+    return (
+      "Starting point: bring a short walkthrough of how you would handle " +
+      hook +
+      ", using only what this card already lists."
+    );
+  }
+
+  function researchFor(job, state) {
+    var rec = recordById(normalizeState(state).roleNotes, job && job.id);
+    if (rec && shownText(rec.companyResearch)) {
+      return { text: shownText(rec.companyResearch), source: "yours", label: "Your note" };
+    }
+    var feedText = detailText(job && job.companyResearch);
+    if (feedText) return { text: feedText, source: "feed", label: "From the feed" };
+    return { text: startingResearch(job), source: "starting", label: "Starting point — edit this" };
+  }
+
+  function ideaFor(job, state) {
+    var rec = recordById(normalizeState(state).roleNotes, job && job.id);
+    if (rec && shownText(rec.idea)) {
+      return { text: shownText(rec.idea), source: "yours", label: "Your idea" };
+    }
+    var feedText = detailText(job && job.idea);
+    if (feedText) return { text: feedText, source: "feed", label: "From the feed" };
+    return { text: startingIdea(job), source: "starting", label: "Starting point — edit this" };
+  }
+
+  function setRoleNote(state, jobId, fields, now) {
+    if (jobId == null) return normalizeState(state);
+    var next = normalizeState(clone(state));
+    var stamp = lisbonStamp(now || new Date());
+    var key = String(jobId);
+    var found = false;
+    next.roleNotes = next.roleNotes.map(function (item) {
+      if (String(item.id) !== key) return item;
+      found = true;
+      var copy = clone(item);
+      if (fields && Object.prototype.hasOwnProperty.call(fields, "companyResearch")) {
+        copy.companyResearch = String(fields.companyResearch || "");
+      }
+      if (fields && Object.prototype.hasOwnProperty.call(fields, "idea")) {
+        copy.idea = String(fields.idea || "");
+      }
+      copy.updatedAt = stamp;
+      return copy;
+    });
+    if (!found) {
+      next.roleNotes.push({
+        id: key,
+        companyResearch: fields && fields.companyResearch != null ? String(fields.companyResearch) : "",
+        idea: fields && fields.idea != null ? String(fields.idea) : "",
+        updatedAt: stamp,
+      });
+    }
+    next.updatedAt = stamp;
+    return next;
+  }
+
+  function demoOf(state) {
+    return normalizeDemo(normalizeState(state).demo);
+  }
+
+  function demoReady(state) {
+    return !!safeHttpUrl(demoOf(state).url);
+  }
+
+  function setDemo(state, fields, now) {
+    var next = normalizeState(clone(state));
+    var stamp = lisbonStamp(now || new Date());
+    var demo = clone(next.demo);
+    if (fields && Object.prototype.hasOwnProperty.call(fields, "url")) demo.url = String(fields.url || "").trim();
+    if (fields && Object.prototype.hasOwnProperty.call(fields, "description")) {
+      demo.description = String(fields.description || "").trim();
+    }
+    demo.updatedAt = stamp;
+    next.demo = demo;
+    next.updatedAt = stamp;
+    return next;
+  }
+
+  function demoPasteLine(job, state) {
+    var demo = demoOf(state);
+    var url = safeHttpUrl(demo.url);
+    if (!url) return "";
+    var desc = shownText(demo.description) || "Demo";
+    var idea = ideaFor(job, state).text;
+    var line = desc + ": " + url;
+    if (idea) line += " — " + idea;
+    return line;
+  }
+
+  function isDemoAttached(state, jobId) {
+    return !!recordById(normalizeState(state).demoAttached, jobId);
+  }
+
+  function attachDemo(state, jobId, now) {
+    if (jobId == null) return normalizeState(state);
+    var next = normalizeState(clone(state));
+    var stamp = lisbonStamp(now || new Date());
+    var key = String(jobId);
+    var found = false;
+    next.demoAttached = next.demoAttached.map(function (item) {
+      if (String(item.id) !== key) return item;
+      found = true;
+      var copy = clone(item);
+      copy.attachedAt = stamp;
+      copy.updatedAt = stamp;
+      return copy;
+    });
+    if (!found) next.demoAttached.push({ id: key, attachedAt: stamp, updatedAt: stamp });
+    next.updatedAt = stamp;
+    return next;
+  }
+
+  function makeRecordId(prefix, existing, now) {
+    var stamp = lisbonStamp(now || new Date()).replace(/[^0-9]/g, "");
+    var base = String(prefix || "id") + "-" + stamp;
+    var used = {};
+    (existing || []).forEach(function (item) {
+      if (item && item.id != null) used[String(item.id)] = true;
+    });
+    if (!used[base]) return base;
+    var n = 2;
+    while (used[base + "-" + n]) n += 1;
+    return base + "-" + n;
+  }
+
+  function outreachDrafts(person, job, demo) {
+    person = isRecord(person) ? person : {};
+    var name = shownText(person.name) || "there";
+    var homework = shownText(person.homework);
+    var roleCompany = shownText(person.roleCompany);
+    var roleLine = "";
+    if (isRecord(job) && (shownText(job.title) || shownText(job.company))) {
+      roleLine = [shownText(job.title), shownText(job.company)].filter(Boolean).join(" at ");
+    }
+    var demoUrl = demo && safeHttpUrl(demo.url);
+    var demoLine = demoUrl ? (shownText(demo.description) || "Demo") + ": " + demoUrl : "";
+    var ask = "Hi " + name + ",";
+    if (homework) ask += "\n\n" + homework;
+    ask += "\n\nWould you have five minutes to share your view";
+    if (roleCompany) ask += " from your work as " + roleCompany;
+    ask += "?";
+    if (roleLine) ask += " I am looking at " + roleLine + ".";
+    if (demoLine) ask += "\n\n" + demoLine;
+    ask += "\n\nThank you.";
+    var intro = name;
+    if (roleCompany) intro += " — " + roleCompany;
+    if (homework) intro += ". " + homework;
+    if (roleLine) intro += " Relevant role: " + roleLine + ".";
+    if (demoLine) intro += " " + demoLine;
+    return { ask: ask, intro: intro };
+  }
+
+  function addOutreach(state, fields, now) {
+    var next = normalizeState(clone(state));
+    var stamp = lisbonStamp(now || new Date());
+    var id = fields && fields.id ? String(fields.id) : makeRecordId("out", next.outreach, now);
+    var person = {
+      id: id,
+      name: fields && fields.name != null ? String(fields.name).trim() : "",
+      roleCompany: fields && fields.roleCompany != null ? String(fields.roleCompany).trim() : "",
+      profileUrl: fields && fields.profileUrl != null ? String(fields.profileUrl).trim() : "",
+      jobId: fields && fields.jobId ? String(fields.jobId) : "",
+      homework: fields && fields.homework != null ? String(fields.homework).trim() : "",
+      askDraft: "",
+      introDraft: "",
+      status: "draft",
+      addedAt: stamp,
+      updatedAt: stamp,
+    };
+    next.outreach.push(person);
+    next.updatedAt = stamp;
+    return { state: next, id: id };
+  }
+
+  function updateOutreach(state, id, fields, now) {
+    var next = normalizeState(clone(state));
+    var stamp = lisbonStamp(now || new Date());
+    var found = false;
+    next.outreach = next.outreach.map(function (item) {
+      if (String(item.id) !== String(id)) return item;
+      found = true;
+      var copy = clone(item);
+      ["name", "roleCompany", "profileUrl", "jobId", "homework", "askDraft", "introDraft"].forEach(function (key) {
+        if (fields && Object.prototype.hasOwnProperty.call(fields, key)) copy[key] = String(fields[key] == null ? "" : fields[key]);
+      });
+      copy.updatedAt = stamp;
+      return copy;
+    });
+    if (!found) return normalizeState(state);
+    next.updatedAt = stamp;
+    return next;
+  }
+
+  function fillOutreachDrafts(state, id, jobs, now, force) {
+    var next = normalizeState(clone(state));
+    var person = recordById(next.outreach, id);
+    if (!person) return next;
+    var job = recordById(jobs, person.jobId);
+    var drafts = outreachDrafts(person, job, next.demo);
+    var fields = {};
+    if (force || !shownText(person.askDraft)) fields.askDraft = drafts.ask;
+    if (force || !shownText(person.introDraft)) fields.introDraft = drafts.intro;
+    if (!Object.keys(fields).length) return next;
+    return updateOutreach(next, id, fields, now);
+  }
+
+  function markOutreachSent(state, id, today, now) {
+    var next = normalizeState(clone(state));
+    var stamp = lisbonStamp(now || new Date());
+    var day = /^\d{4}-\d{2}-\d{2}$/.test(String(today || "")) ? String(today) : stampDay(stamp);
+    var found = false;
+    next.outreach = next.outreach.map(function (item) {
+      if (String(item.id) !== String(id)) return item;
+      found = true;
+      var copy = clone(item);
+      copy.status = copy.status === "replied" || copy.status === "thanked" ? copy.status : "sent";
+      copy.sentAt = copy.sentAt || stamp;
+      copy.followUpDue = copy.followUpDue || addDays(day, FOLLOW_UP_DAYS);
+      copy.updatedAt = stamp;
+      return copy;
+    });
+    if (!found) return normalizeState(state);
+    next.updatedAt = stamp;
+    return next;
+  }
+
+  function markOutreachFollowedUp(state, id, now) {
+    var next = normalizeState(clone(state));
+    var stamp = lisbonStamp(now || new Date());
+    var found = false;
+    next.outreach = next.outreach.map(function (item) {
+      if (String(item.id) !== String(id)) return item;
+      found = true;
+      var copy = clone(item);
+      copy.followedUpAt = stamp;
+      copy.updatedAt = stamp;
+      return copy;
+    });
+    if (!found) return normalizeState(state);
+    next.updatedAt = stamp;
+    return next;
+  }
+
+  function markOutreachReplied(state, id, today, now) {
+    var next = normalizeState(clone(state));
+    var stamp = lisbonStamp(now || new Date());
+    var day = /^\d{4}-\d{2}-\d{2}$/.test(String(today || "")) ? String(today) : stampDay(stamp);
+    var found = false;
+    next.outreach = next.outreach.map(function (item) {
+      if (String(item.id) !== String(id)) return item;
+      found = true;
+      var copy = clone(item);
+      copy.status = copy.status === "thanked" ? "thanked" : "replied";
+      copy.repliedAt = copy.repliedAt || stamp;
+      copy.thankYouDue = copy.thankYouDue || addDays(day, THANK_YOU_DAYS);
+      copy.updatedAt = stamp;
+      return copy;
+    });
+    if (!found) return normalizeState(state);
+    var replyId = "out:" + String(id);
+    if (!recordById(next.replies, replyId)) {
+      next.replies.push({ id: replyId, kind: "outreach", targetId: String(id), repliedOn: day, updatedAt: stamp });
+    }
+    next.updatedAt = stamp;
+    return next;
+  }
+
+  function markOutreachThanked(state, id, now) {
+    var next = normalizeState(clone(state));
+    var stamp = lisbonStamp(now || new Date());
+    var found = false;
+    next.outreach = next.outreach.map(function (item) {
+      if (String(item.id) !== String(id)) return item;
+      found = true;
+      var copy = clone(item);
+      copy.status = "thanked";
+      copy.thankedAt = stamp;
+      copy.updatedAt = stamp;
+      return copy;
+    });
+    if (!found) return normalizeState(state);
+    next.updatedAt = stamp;
+    return next;
+  }
+
+  function removeOutreach(state, id, now) {
+    var next = normalizeState(clone(state));
+    var before = next.outreach.length;
+    next.outreach = withoutId(next.outreach, id);
+    if (next.outreach.length === before) return normalizeState(state);
+    next.replies = withoutId(next.replies, "out:" + String(id));
+    next.updatedAt = lisbonStamp(now || new Date());
+    return next;
+  }
+
+  function outreachThisWeek(state, today) {
+    var start = weekStartMonday(today);
+    var end = addDays(start, 6);
+    var sent = 0;
+    (normalizeState(state).outreach || []).forEach(function (item) {
+      var day = stampDay(item.sentAt);
+      if (day && dayInRange(day, start, end)) sent += 1;
+    });
+    return { sent: sent, goal: OUTREACH_GOAL, start: start, end: end };
+  }
+
+  function appliedDayOf(record) {
+    if (!isRecord(record)) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(record.appliedOn || ""))) return String(record.appliedOn);
+    return null;
+  }
+
+  function careerStageIsReply(stage) {
+    var text = String(stage || "")
+      .trim()
+      .toLowerCase();
+    if (!text) return false;
+    if (text === "saved" || text === "applied" || text === "wishlist" || text === "sourced" || text === "open") return false;
+    return true;
+  }
+
+  function applicationHasReply(record, job, state) {
+    if (isRecord(record)) {
+      var status = String(record.status || "").toLowerCase();
+      if (status === "interview" || status === "offer" || status === "rejected") return true;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(String(record.repliedOn || ""))) return true;
+    }
+    var id = record && record.id != null ? String(record.id) : job && job.id != null ? String(job.id) : "";
+    if (id && recordById(normalizeState(state).replies, "app:" + id)) return true;
+    if (job && careerStageIsReply(job.pipelineStage)) return true;
+    return false;
+  }
+
+  function replyDayOf(record, job, state) {
+    if (isRecord(record) && /^\d{4}-\d{2}-\d{2}$/.test(String(record.repliedOn || ""))) return String(record.repliedOn);
+    var id = record && record.id != null ? String(record.id) : "";
+    var logged = id ? recordById(normalizeState(state).replies, "app:" + id) : null;
+    if (logged && /^\d{4}-\d{2}-\d{2}$/.test(String(logged.repliedOn || ""))) return String(logged.repliedOn);
+    if (applicationHasReply(record, job, state)) {
+      return stampDay(record && (record.updatedAt || record.at)) || appliedDayOf(record);
+    }
+    return "";
+  }
+
+  function logApplicationReply(state, jobId, today, now) {
+    if (jobId == null) return normalizeState(state);
+    var next = normalizeState(clone(state));
+    var stamp = lisbonStamp(now || new Date());
+    var day = /^\d{4}-\d{2}-\d{2}$/.test(String(today || "")) ? String(today) : stampDay(stamp);
+    var key = String(jobId);
+    var found = false;
+    next.applied = next.applied.map(function (item) {
+      if (String(item.id) !== key) return item;
+      found = true;
+      var copy = clone(item);
+      copy.repliedOn = day;
+      copy.updatedAt = stamp;
+      return copy;
+    });
+    if (!found) return normalizeState(state);
+    var replyId = "app:" + key;
+    var replyFound = false;
+    next.replies = next.replies.map(function (item) {
+      if (String(item.id) !== replyId) return item;
+      replyFound = true;
+      var copy = clone(item);
+      copy.repliedOn = day;
+      copy.updatedAt = stamp;
+      return copy;
+    });
+    if (!replyFound) {
+      next.replies.push({ id: replyId, kind: "application", targetId: key, repliedOn: day, updatedAt: stamp });
+    }
+    next.updatedAt = stamp;
+    return next;
+  }
+
+  function responseRate(jobs, state) {
+    var normalized = normalizeState(state);
+    var index = indexJobs(jobs);
+    var applications = 0;
+    var replies = 0;
+    var undated = 0;
+    (normalized.applied || []).forEach(function (record) {
+      if (!record || record.id == null) return;
+      applications += 1;
+      if (!appliedDayOf(record)) undated += 1;
+      if (applicationHasReply(record, index[String(record.id)], normalized)) replies += 1;
+    });
+    return {
+      applications: applications,
+      replies: replies,
+      undated: undated,
+      rate: applications ? replies / applications : 0,
+      label: applications ? Math.round((replies / applications) * 100) + "%" : "—",
+      definition: RESPONSE_RATE_COPY,
+    };
+  }
+
+  function weeklyTrend(jobs, state, today, weeks) {
+    var normalized = normalizeState(state);
+    var index = indexJobs(jobs);
+    var starts = lastWeeks(today, weeks || TREND_WEEKS);
+    var undatedApplications = 0;
+    (normalized.applied || []).forEach(function (record) {
+      if (record && record.id != null && !appliedDayOf(record)) undatedApplications += 1;
+    });
+    var rows = starts.map(function (start) {
+      var end = addDays(start, 6);
+      var applications = 0;
+      var outreach = 0;
+      var replies = 0;
+      (normalized.applied || []).forEach(function (record) {
+        var day = appliedDayOf(record);
+        if (day && dayInRange(day, start, end)) applications += 1;
+        var replyDay = replyDayOf(record, index[String(record.id)], normalized);
+        if (replyDay && dayInRange(replyDay, start, end)) replies += 1;
+      });
+      (normalized.outreach || []).forEach(function (person) {
+        var sent = stampDay(person.sentAt);
+        if (sent && dayInRange(sent, start, end)) outreach += 1;
+        var replied = stampDay(person.repliedAt);
+        if (replied && dayInRange(replied, start, end)) replies += 1;
+      });
+      return {
+        start: start,
+        end: end,
+        label: recordedDate(start) || start,
+        applications: applications,
+        outreach: outreach,
+        replies: replies,
+      };
+    });
+    return { weeks: rows, undatedApplications: undatedApplications };
+  }
+
+  function dueReminders(state, jobs, today) {
+    var normalized = normalizeState(state);
+    var out = [];
+    (normalized.outreach || []).forEach(function (person) {
+      if (!person || person.id == null) return;
+      if (person.sentAt && person.followUpDue && !person.followedUpAt && String(person.followUpDue) <= String(today)) {
+        out.push({
+          id: "follow:" + person.id,
+          kind: "follow-up",
+          targetId: String(person.id),
+          due: person.followUpDue,
+          title: shownText(person.name) || "Outreach",
+          detail: "Follow up about a week after the note you sent",
+        });
+      }
+      if (person.repliedAt && person.thankYouDue && !person.thankedAt && String(person.thankYouDue) <= String(today)) {
+        out.push({
+          id: "thanks:" + person.id,
+          kind: "thank-you",
+          targetId: String(person.id),
+          due: person.thankYouDue,
+          title: shownText(person.name) || "Outreach",
+          detail: "Send a thank-you and offer something back",
+        });
+      }
+    });
+    appliedRoles(jobs, normalized, today).forEach(function (row) {
+      if (!row.followUpDue) return;
+      if (row.overdue || row.followUpDue === today) {
+        out.push({
+          id: "job:" + row.job.id,
+          kind: "application",
+          targetId: String(row.job.id),
+          due: row.followUpDue,
+          title: shownText(row.job.title) || "Role",
+          detail: shownText(row.job.company) || "Application follow-up",
+        });
+      }
+    });
+    out.sort(function (a, b) {
+      if (a.due !== b.due) return a.due < b.due ? -1 : 1;
+      return String(a.id).localeCompare(String(b.id));
+    });
+    return out;
+  }
+
+  function weekdayMeta(id) {
+    for (var i = 0; i < WEEKDAYS.length; i++) {
+      if (WEEKDAYS[i].id === id) return WEEKDAYS[i];
+    }
+    return null;
+  }
+
+  function parseHm(value) {
+    var match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(value || ""));
+    if (!match) return null;
+    return { hour: +match[1], minute: +match[2], text: match[1] + ":" + match[2] };
+  }
+
+  function weeklyBlockReady(block) {
+    var next = normalizeWeeklyBlock(block);
+    return !!(next.weekday && parseHm(next.startTime) && next.durationMin);
+  }
+
+  function setWeeklyBlock(state, fields, now) {
+    var next = normalizeState(clone(state));
+    var stamp = lisbonStamp(now || new Date());
+    var block = clone(next.weeklyBlock);
+    if (fields && Object.prototype.hasOwnProperty.call(fields, "weekday")) {
+      var weekday = Number(fields.weekday);
+      block.weekday = weekday >= 1 && weekday <= 7 && weekday === Math.floor(weekday) ? weekday : null;
+    }
+    if (fields && Object.prototype.hasOwnProperty.call(fields, "startTime")) {
+      block.startTime = parseHm(fields.startTime) ? String(fields.startTime) : "";
+    }
+    if (fields && Object.prototype.hasOwnProperty.call(fields, "durationMin")) {
+      var duration = Number(fields.durationMin);
+      block.durationMin = duration > 0 && duration === Math.floor(duration) ? duration : null;
+    }
+    block.updatedAt = stamp;
+    next.weeklyBlock = block;
+    next.updatedAt = stamp;
+    return next;
+  }
+
+  function lisbonMinutes(date) {
+    var parts = lisbonParts(date || new Date());
+    return +parts.hour * 60 + +parts.minute;
+  }
+
+  function nextWeeklyBlock(block, now) {
+    var ready = normalizeWeeklyBlock(block);
+    if (!weeklyBlockReady(ready)) return null;
+    var when = now || new Date();
+    var today = lisbonDay(when);
+    var currentWd = weekdayOf(today);
+    var hm = parseHm(ready.startTime);
+    var delta = (ready.weekday - currentWd + 7) % 7;
+    if (delta === 0) {
+      var nowMin = lisbonMinutes(when);
+      var startMin = hm.hour * 60 + hm.minute;
+      if (nowMin >= startMin + ready.durationMin) delta = 7;
+    }
+    var day = addDays(today, delta);
+    var meta = weekdayMeta(ready.weekday);
+    return {
+      day: day,
+      weekday: ready.weekday,
+      weekdayLabel: meta ? meta.label : "",
+      startTime: hm.text,
+      durationMin: ready.durationMin,
+      label:
+        (meta ? meta.label : "Weekly") +
+        " " +
+        (recordedDate(day) || day) +
+        " · " +
+        hm.text +
+        " · " +
+        ready.durationMin +
+        " min · Europe/Lisbon",
+    };
+  }
+
+  function sessionChecklist(state, jobs, today) {
+    var shortlist = buildShortlist(jobs, state, today);
+    var outreach = outreachThisWeek(state, today);
+    var demoSet = demoReady(state);
+    return [
+      {
+        id: "review",
+        label: "Review the shortlist",
+        done: shortlist.length > 0,
+        detail: shortlist.length ? shortlist.length + " roles ready" : "No open GenAI roles on the shortlist",
+      },
+      {
+        id: "apply",
+        label: "Apply to the chosen few with the demo",
+        done: demoSet && (normalizeState(state).demoAttached || []).length > 0,
+        detail: demoSet ? "Copy the demo line onto each application you send" : "Add your RAG demo link first",
+      },
+      {
+        id: "outreach",
+        label: "Do the 3 outreach notes",
+        done: outreach.sent >= OUTREACH_GOAL,
+        detail: outreach.sent + " of " + OUTREACH_GOAL + " sent this week",
+      },
+    ];
+  }
+
+  function icsEscape(text) {
+    return String(text || "")
+      .replace(/\\/g, "\\\\")
+      .replace(/\n/g, "\\n")
+      .replace(/,/g, "\\,")
+      .replace(/;/g, "\\;");
+  }
+
+  function weeklyBlockIcs(block, now) {
+    var next = nextWeeklyBlock(block, now);
+    if (!next) return "";
+    var meta = weekdayMeta(next.weekday);
+    var hm = parseHm(next.startTime);
+    var endMin = hm.hour * 60 + hm.minute + next.durationMin;
+    var endHour = Math.floor(endMin / 60) % 24;
+    var endMinute = endMin % 60;
+    function pad(n) {
+      return (n < 10 ? "0" : "") + n;
+    }
+    var dayStamp = next.day.replace(/-/g, "");
+    var startStamp = dayStamp + "T" + pad(hm.hour) + pad(hm.minute) + "00";
+    var endStamp = dayStamp + "T" + pad(endHour) + pad(endMinute) + "00";
+    var stamp = lisbonStamp(now || new Date()).replace(/[-:]/g, "");
+    return [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//jobs-swipe//weekly-block//EN",
+      "CALSCALE:GREGORIAN",
+      "BEGIN:VEVENT",
+      "UID:jobs-swipe-weekly-block@local",
+      "DTSTAMP:" + stamp,
+      "DTSTART;TZID=Europe/Lisbon:" + startStamp,
+      "DTEND;TZID=Europe/Lisbon:" + endStamp,
+      "RRULE:FREQ=WEEKLY;BYDAY=" + (meta ? meta.ics : "MO"),
+      "SUMMARY:" + icsEscape("Weekly job-hunt block"),
+      "DESCRIPTION:" + icsEscape("Review the shortlist, apply to the chosen few with the demo, and send 3 outreach notes."),
+      "END:VEVENT",
+      "END:VCALENDAR",
+      "",
+    ].join("\r\n");
   }
 
   return {
@@ -1907,5 +2898,52 @@
     detailsApplyHtml: detailsApplyHtml,
     validateFeed: validateFeed,
     clone: clone,
+    SHORTLIST_TARGET: SHORTLIST_TARGET,
+    SHORTLIST_MAX: SHORTLIST_MAX,
+    OUTREACH_GOAL: OUTREACH_GOAL,
+    TREND_WEEKS: TREND_WEEKS,
+    WEEKDAYS: WEEKDAYS,
+    RESPONSE_RATE_COPY: RESPONSE_RATE_COPY,
+    addDays: addDays,
+    weekdayOf: weekdayOf,
+    weekStartMonday: weekStartMonday,
+    lastWeeks: lastWeeks,
+    genaiSignals: genaiSignals,
+    rankScore: rankScore,
+    shortlistEligible: shortlistEligible,
+    buildShortlist: buildShortlist,
+    startingResearch: startingResearch,
+    startingIdea: startingIdea,
+    researchFor: researchFor,
+    ideaFor: ideaFor,
+    setRoleNote: setRoleNote,
+    demoOf: demoOf,
+    demoReady: demoReady,
+    setDemo: setDemo,
+    demoPasteLine: demoPasteLine,
+    isDemoAttached: isDemoAttached,
+    attachDemo: attachDemo,
+    outreachDrafts: outreachDrafts,
+    addOutreach: addOutreach,
+    updateOutreach: updateOutreach,
+    fillOutreachDrafts: fillOutreachDrafts,
+    markOutreachSent: markOutreachSent,
+    markOutreachFollowedUp: markOutreachFollowedUp,
+    markOutreachReplied: markOutreachReplied,
+    markOutreachThanked: markOutreachThanked,
+    removeOutreach: removeOutreach,
+    outreachThisWeek: outreachThisWeek,
+    appliedDayOf: appliedDayOf,
+    careerStageIsReply: careerStageIsReply,
+    applicationHasReply: applicationHasReply,
+    logApplicationReply: logApplicationReply,
+    responseRate: responseRate,
+    weeklyTrend: weeklyTrend,
+    dueReminders: dueReminders,
+    weeklyBlockReady: weeklyBlockReady,
+    setWeeklyBlock: setWeeklyBlock,
+    nextWeeklyBlock: nextWeeklyBlock,
+    sessionChecklist: sessionChecklist,
+    weeklyBlockIcs: weeklyBlockIcs,
   };
 });
