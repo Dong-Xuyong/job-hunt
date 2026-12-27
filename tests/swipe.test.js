@@ -202,11 +202,13 @@ assert.strictEqual(swipeHtml.indexOf("← Hub"), -1);
 assert.strictEqual(swipeHtml.indexOf("hub-back"), -1);
 assert.strictEqual(swipeHtml.indexOf("Back to apps hub"), -1);
 assert.strictEqual(swipeHtml.indexOf("dx-home"), -1);
-assert.ok(swipeHtml.indexOf('id="goal-ring"') !== -1);
-assert.ok(swipeHtml.indexOf('id="open-left"') !== -1);
-assert.ok(appSrc.indexOf("openUndecided") !== -1);
+assert.ok(swipeHtml.indexOf('id="home-view"') !== -1);
+assert.ok(swipeHtml.indexOf('data-tab="home"') !== -1);
+assert.ok(swipeHtml.indexOf('data-tab="outreach"') !== -1);
+assert.ok(swipeHtml.indexOf('data-tab="track"') !== -1);
+assert.strictEqual(swipeHtml.indexOf('id="goal-ring"'), -1);
+assert.strictEqual(swipeHtml.indexOf("0/15"), -1);
 assert.ok(swipeHtml.indexOf('data-tab="deck"') !== -1);
-assert.ok(swipeHtml.indexOf('data-tab="applied"') !== -1);
 assert.ok(swipeHtml.indexOf('id="confirm-ok"') !== -1);
 assert.ok(swipeHtml.indexOf('id="confirm-cancel"') !== -1);
 assert.ok(swipeHtml.indexOf('id="quick-filters"') !== -1);
@@ -349,20 +351,21 @@ assert.strictEqual(swipeCss.indexOf("fit-note-full"), -1);
 assert.ok(swipeHtml.indexOf("details-panel") !== -1);
 assert.ok(swipeHtml.indexOf('class="details-scroll"') !== -1);
 assert.ok(swipeHtml.indexOf('id="details-apply"') !== -1);
-assert.ok(swipeHtml.indexOf("styles.css?v=8") !== -1);
-assert.ok(swipeHtml.indexOf("logic.js?v=7") !== -1);
-assert.ok(swipeHtml.indexOf("app.js?v=7") !== -1);
+assert.ok(swipeHtml.indexOf("styles.css?v=11") !== -1);
+assert.ok(swipeHtml.indexOf("logic.js?v=10") !== -1);
+assert.ok(swipeHtml.indexOf("app.js?v=10") !== -1);
 assert.strictEqual(swipeHtml.indexOf("data-dong-theme-toggle"), -1);
 assert.ok(swipeHtml.indexOf("../dong-ui/theme.js") !== -1);
 assert.ok(swipeHtml.indexOf("dong-topbar nav-glass") !== -1);
 assert.ok(swipeHtml.indexOf('title="Back to Hub"') !== -1);
 assert.strictEqual(swipeHtml.indexOf("← Hub"), -1);
 assert.ok(swipeHtml.indexOf('data-tab="list"') !== -1);
-assert.ok(swipeHtml.indexOf('data-tab="saved"') !== -1);
 assert.ok(swipeHtml.indexOf('id="undo-btn"') !== -1);
 assert.ok(swipeHtml.indexOf('id="attention-banner"') !== -1);
 assert.ok(swipeHtml.indexOf('id="pulse-rail"') !== -1);
-assert.ok(swipeCss.indexOf(".goal-ring") !== -1);
+assert.ok(swipeCss.indexOf(".home-card") !== -1);
+assert.ok(appSrc.indexOf("mailto:") === -1);
+assert.ok(appSrc.indexOf("never sends") !== -1 || appSrc.indexOf("Drafts only") !== -1);
 assert.ok(swipeCss.indexOf(".closed-badge") !== -1);
 assert.ok(swipeCss.indexOf(".follow-up.is-overdue") !== -1);
 assert.ok(swipeCss.indexOf(".overdue-pill") !== -1);
@@ -1056,6 +1059,12 @@ assert.ok(onStatusSrc.indexOf("openConfirmDialog") !== -1);
 var onConnectSrc = between(appSrc, "function onConnect", "function bindDrag");
 assert.strictEqual(onConnectSrc.indexOf("queueSync"), -1);
 assert.ok(onConnectSrc.indexOf("openConfirmDialog") !== -1);
+var requestSrc2 = between(appSrc, "function requestPackAction", "function cancelPending");
+assert.strictEqual(requestSrc2.indexOf("queueSync"), -1);
+var cancelSrc2 = between(appSrc, "function cancelPending", "function confirmPending");
+assert.strictEqual(cancelSrc2.indexOf("persist("), -1);
+var confirmSrc2 = between(appSrc, "function confirmPending", "function onFilterClick");
+assert.ok(confirmSrc2.indexOf("SJ.commitPackDecision(state, request, true,") !== -1);
 
 // 7. Summary stats KPI aggregation
 var stats = SJ.summaryStats(followJobs.concat([{ id: "closed-x", closed: true }, { id: "ready-x", packStatus: "ready" }]), followState, lisbonToday, 15);
@@ -1064,5 +1073,353 @@ assert.strictEqual(stats.dueTodayCount, 1);
 assert.strictEqual(stats.closedCount, 1);
 assert.strictEqual(stats.readyPackCount, 1);
 assert.strictEqual(stats.appliedCount, 5);
+
+// --- Weekly shortlist, demo, outreach, tracking, and block ---
+
+assert.strictEqual(SJ.weekStartMonday("2026-12-27"), "2026-12-21");
+assert.strictEqual(SJ.weekdayOf("2026-12-27"), 7);
+assert.strictEqual(SJ.weekdayOf("2026-12-21"), 1);
+assert.strictEqual(SJ.addDays("2026-12-27", 7), "2027-01-03");
+assert.deepStrictEqual(SJ.lastWeeks("2026-12-27", 3), ["2026-12-07", "2026-12-14", "2026-12-21"]);
+
+var rankJobs = [
+  {
+    id: "north-rag",
+    title: "RAG Engineer",
+    company: "North Co",
+    locationLabel: "Braga",
+    fitScore: 70,
+    seenAt: "2026-12-20",
+    stack: ["RAG", "Python"],
+    summary: "Build retrieval and evals.",
+    packStatus: "ready",
+  },
+  {
+    id: "remote-llm",
+    title: "LLM Engineer",
+    company: "Remote Co",
+    locationLabel: "Remote Europe",
+    mode: "Remote",
+    fitScore: 80,
+    seenAt: "2026-12-01",
+    stack: ["LLM"],
+    summary: "Ship LLM features.",
+  },
+  {
+    id: "closed-rag",
+    title: "RAG Engineer",
+    company: "Closed Co",
+    locationLabel: "Porto",
+    fitScore: 99,
+    closed: true,
+    stack: ["RAG"],
+  },
+  {
+    id: "plain-ml",
+    title: "Machine Learning Engineer",
+    company: "Plain Co",
+    locationLabel: "Porto",
+    fitScore: 90,
+    seenAt: "2026-12-20",
+    stack: ["Python"],
+    summary: "Train models.",
+  },
+  {
+    id: "applied-rag",
+    title: "GenAI Engineer",
+    company: "Applied Co",
+    locationLabel: "Porto",
+    fitScore: 95,
+    stack: ["GenAI"],
+  },
+  {
+    id: "skipped-rag",
+    title: "Agents Engineer",
+    company: "Skip Co",
+    locationLabel: "Porto",
+    fitScore: 94,
+    stack: ["agents"],
+  },
+  {
+    id: "submitted-rag",
+    title: "Eval Engineer",
+    company: "Sent Co",
+    locationLabel: "Porto",
+    fitScore: 93,
+    status: "submitted",
+    stack: ["evals"],
+  },
+];
+assert.ok(SJ.genaiSignals(rankJobs[0]).some(function (row) { return row.id === "rag"; }));
+assert.ok(SJ.rankScore(rankJobs[0], "2026-12-27") > SJ.rankScore(rankJobs[1], "2026-12-27"));
+var rankState = SJ.emptyState();
+rankState = SJ.decide(rankState, "applied-rag", "applied", "2026-12-20", noon);
+rankState = SJ.decide(rankState, "skipped-rag", "skip", "2026-12-20", noon);
+rankState = SJ.decide(rankState, "remote-llm", "save", "2026-12-21", noon);
+var shortlist = SJ.buildShortlist(rankJobs, rankState, "2026-12-27");
+assert.deepStrictEqual(
+  shortlist.map(function (row) { return row.job.id; }),
+  ["remote-llm", "north-rag"]
+);
+assert.ok(shortlist.length <= SJ.SHORTLIST_MAX);
+assert.strictEqual(SJ.shortlistEligible(rankJobs[2], rankState), false);
+assert.strictEqual(SJ.shortlistEligible(rankJobs[4], rankState), false);
+
+var noteJob = {
+  id: "note-1",
+  title: "RAG Engineer",
+  company: "Fact Co",
+  locationLabel: "Porto",
+  summary: "Own the retrieval service.",
+  responsibilities: ["Write evals"],
+  stack: ["RAG"],
+  fitReasons: ["RAG matches"],
+};
+var startResearch = SJ.startingResearch(noteJob);
+assert.ok(startResearch.indexOf("Own the retrieval service.") !== -1);
+assert.ok(startResearch.indexOf("Named stack: RAG") !== -1);
+assert.ok(startResearch.indexOf("Write evals") === -1);
+assert.ok(startResearch.indexOf("RAG Engineer") === -1);
+assert.ok(startResearch.indexOf("Fact Co") === -1);
+assert.ok(startResearch.indexOf("Porto") === -1);
+assert.ok(SJ.startingResearch(noteJob).indexOf("Series") === -1);
+assert.ok(SJ.startingIdea(noteJob).indexOf("Starting point") === -1);
+assert.ok(SJ.startingIdea(noteJob).indexOf("using only what this card already lists") === -1);
+assert.ok(/^I /.test(SJ.startingIdea(noteJob)));
+assert.ok(SJ.startingIdea(noteJob).toLowerCase().indexOf("eval") !== -1);
+var identifyJob = {
+  id: "identify-1",
+  title: "AI Engineer",
+  company: "Impact Co",
+  responsibilities: ["Identify where GenAI and agentic AI can add business impact"],
+  stack: ["Python"],
+};
+assert.strictEqual(
+  SJ.startingIdea(identifyJob),
+  "I can walk through how I would identify where GenAI and agentic AI can add business impact."
+);
+assert.ok(SJ.startingIdea(identifyJob).indexOf("short Identify") === -1);
+assert.strictEqual(
+  SJ.startingIdea({ id: "stack-1", title: "RAG Engineer", stack: ["RAG"] }),
+  "I can walk through a short RAG example and the evals I would use to check it."
+);
+assert.strictEqual(SJ.researchFor(noteJob, SJ.emptyState()).source, "starting");
+assert.ok(SJ.researchFor(noteJob, SJ.emptyState()).label.indexOf("Starting point") !== -1);
+var feedNoteJob = SJ.clone(noteJob);
+feedNoteJob.companyResearch = "Feed research from the posting notes.";
+feedNoteJob.idea = "Feed idea from the posting notes.";
+assert.strictEqual(SJ.researchFor(feedNoteJob, SJ.emptyState()).source, "feed");
+assert.strictEqual(SJ.ideaFor(feedNoteJob, SJ.emptyState()).text, "Feed idea from the posting notes.");
+var noted = SJ.setRoleNote(SJ.emptyState(), "note-1", { companyResearch: "My research", idea: "My idea" }, noon);
+assert.strictEqual(SJ.researchFor(feedNoteJob, noted).text, "My research");
+assert.strictEqual(SJ.ideaFor(feedNoteJob, noted).source, "yours");
+assert.ok(noted.roleNotes[0].updatedAt.indexOf("Z") === -1);
+
+var demoState = SJ.setDemo(SJ.emptyState(), { url: "https://example.com/demo", description: "Retrieval walkthrough" }, noon);
+assert.strictEqual(SJ.demoReady(demoState), true);
+assert.strictEqual(SJ.demoReady(SJ.emptyState()), false);
+var paste = SJ.demoPasteLine(noteJob, demoState);
+assert.ok(paste.indexOf("https://example.com/demo") !== -1);
+assert.ok(paste.indexOf("Retrieval walkthrough") !== -1);
+assert.ok(paste.indexOf("Starting point") === -1);
+assert.ok(/^I /.test(paste));
+assert.strictEqual(SJ.demoPasteLine(noteJob, SJ.emptyState()), "");
+demoState = SJ.attachDemo(demoState, "note-1", noon);
+assert.strictEqual(SJ.isDemoAttached(demoState, "note-1"), true);
+assert.ok(demoState.demoAttached[0].updatedAt.indexOf("Z") === -1);
+
+var aboutState = SJ.setProfile(demoState, { about: "An AI engineer working on retrieval, evals and agents." }, noon);
+var drafts = SJ.outreachDrafts(
+  { name: "Alex Example", roleCompany: "Example Labs", homework: "Alex wrote about eval harnesses." },
+  noteJob,
+  aboutState.demo,
+  aboutState.profile
+);
+assert.ok(drafts.ask.indexOf("Hi Alex,") !== -1);
+assert.ok(drafts.ask.indexOf("Alex Example") === -1);
+assert.ok(drafts.ask.indexOf("five minutes") !== -1 || drafts.ask.indexOf("Five minutes") !== -1);
+assert.ok(drafts.ask.indexOf("Alex wrote about eval harnesses.") === -1);
+assert.ok(drafts.ask.indexOf("I read your note") === -1);
+assert.ok(drafts.ask.indexOf("I've been looking into") !== -1);
+assert.ok(drafts.ask.indexOf("would value your take") !== -1);
+assert.ok(drafts.ask.indexOf("first thing you'd check") !== -1);
+assert.ok(drafts.ask.indexOf("eval harnesses") !== -1);
+assert.ok(drafts.ask.indexOf("RAG Engineer at Fact Co") !== -1);
+var namedHomework = SJ.outreachDrafts(
+  { name: "Alex Example", homework: "Alex wrote about eval harnesses." },
+  noteJob,
+  aboutState.demo,
+  aboutState.profile
+);
+assert.ok(namedHomework.ask.indexOf("I've been looking into Alex wrote about eval harnesses") !== -1);
+assert.ok(namedHomework.ask.indexOf("I read your note") === -1);
+assert.ok(drafts.ask.indexOf("https://example.com/demo") !== -1);
+assert.ok(drafts.intro.indexOf("An AI engineer working on retrieval, evals and agents.") !== -1);
+assert.ok(drafts.intro.indexOf("RAG Engineer at Fact Co") !== -1);
+assert.ok(drafts.intro.indexOf("Alex Example") === -1);
+assert.ok(drafts.followUp.indexOf("Hi Alex,") !== -1);
+assert.ok(drafts.thankYou.indexOf("thank you") !== -1);
+assert.ok(drafts.thankYou.indexOf("in return") !== -1);
+assert.strictEqual(drafts.ask.toLowerCase().indexOf("mailto:"), -1);
+
+var outState = SJ.emptyState();
+var added = SJ.addOutreach(
+  outState,
+  { name: "Alex Example", roleCompany: "Example Labs", homework: "Posted about evals.", jobId: "note-1" },
+  noon
+);
+outState = SJ.fillOutreachDrafts(added.state, added.id, [noteJob], noon, true);
+assert.ok(outState.outreach[0].askDraft.indexOf("Five minutes") !== -1);
+outState = SJ.markOutreachSent(outState, added.id, "2026-12-27", day("2026-12-27T12:00:00Z"));
+assert.strictEqual(outState.outreach[0].status, "sent");
+assert.strictEqual(outState.outreach[0].followUpDue, "2027-01-03");
+assert.strictEqual(SJ.outreachThisWeek(outState, "2026-12-27").sent, 1);
+var due = SJ.dueReminders(outState, [noteJob], "2027-01-03");
+assert.ok(due.some(function (item) { return item.kind === "follow-up"; }));
+outState = SJ.markOutreachReplied(outState, added.id, "2027-01-04", day("2027-01-04T12:00:00Z"));
+assert.strictEqual(outState.outreach[0].thankYouDue, "2027-01-06");
+assert.ok(!SJ.dueReminders(outState, [noteJob], "2027-01-04").some(function (item) { return item.kind === "follow-up"; }));
+assert.ok(SJ.dueReminders(outState, [noteJob], "2027-01-06").some(function (item) { return item.kind === "thank-you"; }));
+
+var rateState = SJ.emptyState();
+rateState.applied = [
+  { id: "a1", appliedOn: "2026-12-10", status: "applied", updatedAt: "2026-12-10T12:00:00+00:00" },
+  { id: "a2", appliedOn: null, status: "interview", updatedAt: "2026-12-12T12:00:00+00:00" },
+  { id: "a3", appliedOn: "2026-12-22", status: "applied", updatedAt: "2026-12-22T12:00:00+00:00" },
+];
+var rateJobs = [
+  { id: "a1", title: "A", company: "A", pipelineStage: "applied" },
+  { id: "a2", title: "B", company: "B" },
+  { id: "a3", title: "C", company: "C", pipelineStage: "screening" },
+];
+var rate = SJ.responseRate(rateJobs, rateState);
+assert.strictEqual(rate.applications, 3);
+assert.strictEqual(rate.replies, 2);
+assert.strictEqual(rate.undated, 1);
+assert.strictEqual(rate.label, "67%");
+assert.ok(rate.definition.indexOf("replies divided by applications") !== -1);
+rateState = SJ.logApplicationReply(rateState, "a1", "2026-12-23", noon);
+assert.strictEqual(SJ.responseRate(rateJobs, rateState).replies, 3);
+assert.strictEqual(SJ.appliedDayOf({ appliedOn: null }), null);
+assert.strictEqual(SJ.appliedDayOf({ at: "2026-12-22T12:00:00+00:00" }), "2026-12-22");
+assert.strictEqual(SJ.appliedDayOf({ appliedOn: null, at: "2026-12-22T12:00:00+00:00" }), null);
+var trend = SJ.weeklyTrend(rateJobs, rateState, "2026-12-27", 8);
+assert.strictEqual(trend.weeks.length, 8);
+assert.strictEqual(trend.undatedApplications, 1);
+var weekOf22 = trend.weeks.filter(function (week) { return week.start === "2026-12-21"; })[0];
+assert.strictEqual(weekOf22.applications, 1);
+assert.ok(weekOf22.replies >= 1);
+
+var oldState = SJ.normalizeState({
+  app: "jobs-swipe",
+  schemaVersion: 1,
+  saved: [],
+  applied: [],
+  skipped: [],
+  days: { "2026-12-14": ["a"] },
+  reviewMore: { "2026-12-14": true },
+  customKeep: "yes",
+});
+assert.deepStrictEqual(oldState.days["2026-12-14"], ["a"]);
+assert.strictEqual(oldState.reviewMore["2026-12-14"], true);
+assert.strictEqual(oldState.customKeep, "yes");
+assert.deepStrictEqual(oldState.outreach, []);
+assert.strictEqual(oldState.weeklyBlock.weekday, null);
+
+var mergeLocal = SJ.setDemo(SJ.emptyState(), { url: "https://example.com/demo", description: "Demo" }, noon);
+mergeLocal = SJ.addOutreach(mergeLocal, { name: "Alex Example", homework: "Note" }, noon).state;
+var mergeRemote = SJ.emptyState();
+mergeRemote.outreach = [
+  {
+    id: "out-remote",
+    name: "Sam Example",
+    status: "draft",
+    updatedAt: "2026-12-20T12:00:00+00:00",
+  },
+];
+var mergeOut = SJ.mergeState(null, mergeLocal, mergeRemote);
+assert.strictEqual(mergeOut.demo.url, "https://example.com/demo");
+assert.strictEqual(mergeOut.outreach.length, 2);
+assert.strictEqual(mergeOut.schemaVersion, 1);
+
+assert.strictEqual(SJ.weeklyBlockReady(SJ.emptyState().weeklyBlock), false);
+assert.strictEqual(SJ.nextWeeklyBlock(SJ.emptyState().weeklyBlock, noon), null);
+var blocked = SJ.setWeeklyBlock(SJ.emptyState(), { weekday: 3, startTime: "18:00", durationMin: 90 }, noon);
+var nextBlock = SJ.nextWeeklyBlock(blocked.weeklyBlock, day("2026-12-27T12:00:00Z"));
+assert.strictEqual(nextBlock.day, "2026-12-30");
+assert.strictEqual(nextBlock.weekdayLabel, "Wednesday");
+assert.ok(nextBlock.label.indexOf("Europe/Lisbon") !== -1);
+var ics = SJ.weeklyBlockIcs(blocked.weeklyBlock, day("2026-12-27T12:00:00Z"));
+assert.ok(ics.indexOf("BEGIN:VCALENDAR") !== -1);
+assert.ok(ics.indexOf("TZID=Europe/Lisbon") !== -1);
+assert.ok(ics.indexOf("RRULE:FREQ=WEEKLY;BYDAY=WE") !== -1);
+assert.ok(/DTSTAMP:\d{8}T\d{6}Z/.test(ics));
+assert.strictEqual(SJ.weeklyBlockIcs(SJ.emptyState().weeklyBlock, noon), "");
+
+var sentAsk = SJ.mutationConfirmationFor("outreach-sent", { id: "out-1", name: "Alex Example" });
+assert.ok(sentAsk.message.indexOf("does not send") !== -1);
+assert.strictEqual(SJ.commitMutation(outState, sentAsk, false, noon).wrote, false);
+
+assert.ok(swipeHtml.indexOf('id="demo-url"') !== -1);
+assert.ok(swipeHtml.indexOf('id="profile-about"') !== -1);
+assert.ok(swipeHtml.indexOf(">Reach ") !== -1);
+assert.ok(swipeHtml.indexOf('id="block-weekday"') !== -1);
+assert.ok(swipeHtml.indexOf("Choose a day") !== -1);
+assert.ok(appSrc.indexOf("buildShortlist") !== -1);
+assert.ok(appSrc.indexOf("demoPasteLine") !== -1);
+assert.ok(appSrc.indexOf("weeklyTrend") !== -1);
+assert.ok(appSrc.indexOf("outreachResponseRate") !== -1);
+assert.ok(appSrc.indexOf("data-skip-short") !== -1);
+assert.ok(appSrc.indexOf("Change demo") !== -1);
+assert.ok(appSrc.indexOf("Change block") !== -1);
+
+var manyJobs = [];
+for (var n = 1; n <= 8; n++) {
+  manyJobs.push({
+    id: "rag-" + n,
+    title: "RAG Engineer " + n,
+    company: "Co " + n,
+    locationLabel: "Porto",
+    fitScore: 90 - n,
+    stack: ["RAG"],
+    summary: "Build retrieval.",
+  });
+}
+var five = SJ.buildShortlist(manyJobs, SJ.emptyState(), "2026-12-27");
+assert.strictEqual(five.length, 5);
+var skippedOne = SJ.decide(SJ.emptyState(), five[0].job.id, "skip", "2026-12-27", noon);
+var afterSkip = SJ.buildShortlist(manyJobs, skippedOne, "2026-12-27");
+assert.strictEqual(afterSkip.length, 5);
+assert.ok(afterSkip.every(function (row) { return row.job.id !== five[0].job.id; }));
+var savedMany = SJ.emptyState();
+for (var s = 1; s <= 6; s++) savedMany = SJ.decide(savedMany, "rag-" + s, "save", "2026-12-27", noon);
+assert.ok(SJ.buildShortlist(manyJobs, savedMany, "2026-12-27").length >= 6);
+
+var emptyCheck = SJ.sessionChecklist(SJ.emptyState(), manyJobs, "2026-12-27");
+assert.strictEqual(emptyCheck[0].done, false);
+assert.strictEqual(emptyCheck[1].done, false);
+var reviewed = SJ.decide(SJ.emptyState(), "rag-1", "save", "2026-12-27", day("2026-12-27T12:00:00Z"));
+assert.strictEqual(SJ.sessionChecklist(reviewed, manyJobs, "2026-12-27")[0].done, true);
+var oldAttach = SJ.attachDemo(SJ.setDemo(SJ.emptyState(), { url: "https://example.com/demo" }, day("2026-12-01T12:00:00Z")), "rag-1", day("2026-12-01T12:00:00Z"));
+oldAttach = SJ.decide(oldAttach, "rag-1", "applied", "2026-12-01", day("2026-12-01T12:00:00Z"));
+assert.strictEqual(SJ.sessionChecklist(oldAttach, manyJobs, "2026-12-27")[1].done, false);
+
+var inferred = SJ.emptyState();
+inferred.applied = [{ id: "seed-1", appliedOn: "2026-12-10", status: "interview", updatedAt: "2026-12-23T10:38:52+00:00" }];
+assert.strictEqual(SJ.replyDayOf(inferred.applied[0], { id: "seed-1", pipelineStage: "interview" }, inferred), "");
+assert.strictEqual(SJ.weeklyTrend([{ id: "seed-1", pipelineStage: "interview" }], inferred, "2026-12-27", 8).undatedReplies, 1);
+
+var syncDemo = SJ.setDemo(SJ.emptyState(), { url: "https://example.com/demo", description: "Demo" }, noon);
+var demoDiff = SJ.pendingSyncSummary(SJ.emptyState(), syncDemo);
+assert.ok(demoDiff.label.indexOf("demo link") !== -1);
+assert.ok(demoDiff.label.indexOf("tracker metadata") === -1);
+var syncAbout = SJ.setProfile(SJ.emptyState(), { about: "An AI engineer working on retrieval." }, noon);
+assert.ok(SJ.pendingSyncSummary(SJ.emptyState(), syncAbout).label.indexOf("about me") !== -1);
+
+var outRateAdded = SJ.addOutreach(SJ.emptyState(), { name: "Alex Example", homework: "evals" }, noon);
+var outRateState = SJ.markOutreachSent(outRateAdded.state, outRateAdded.id, "2026-12-27", noon);
+assert.strictEqual(SJ.outreachResponseRate(outRateState).sent, 1);
+assert.strictEqual(SJ.outreachResponseRate(outRateState).replies, 0);
+assert.ok(SJ.validateFeed({ app: "jobs-swipe", schemaVersion: 1, jobs: [{ id: "x", title: "T", company: "C", companyResearch: 1 }] }).length > 0);
 
 console.log("swipe.test.js: ok (" + feed.jobs.length + " public roles + overhaul checks)");

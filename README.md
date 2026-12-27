@@ -4,7 +4,7 @@ Public curated shortlist board for GenAI / ML roles. Static GitHub Pages site �
 
 **Live:** [https://dong-xuyong.github.io/job-hunt/](https://dong-xuyong.github.io/job-hunt/)
 
-**Swipe Jobs:** [https://dong-xuyong.github.io/job-hunt/swipe/](https://dong-xuyong.github.io/job-hunt/swipe/) — one card at a time for the daily review (skip, save, applied).
+**Swipe Jobs:** [https://dong-xuyong.github.io/job-hunt/swipe/](https://dong-xuyong.github.io/job-hunt/swipe/) — a weekly GenAI shortlist, swipe deck, demo attach, outreach drafts, and application tracking.
 
 ## Swipe Jobs feed
 
