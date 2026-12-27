@@ -2234,28 +2234,33 @@
   function preferredHook(job) {
     job = isRecord(job) ? job : {};
     var pools = [
-      detailLines(job.responsibilities),
-      detailLines(Array.isArray(job.stack) ? job.stack : []),
-      whyItems(job),
+      { kind: "responsibility", lines: detailLines(job.responsibilities) },
+      { kind: "stack", lines: detailLines(Array.isArray(job.stack) ? job.stack : []) },
+      { kind: "why", lines: whyItems(job) },
     ];
     var i;
     var j;
     for (i = 0; i < pools.length; i++) {
-      for (j = 0; j < pools[i].length; j++) {
-        if (IDEA_SIGNAL.test(pools[i][j])) return pools[i][j];
+      for (j = 0; j < pools[i].lines.length; j++) {
+        if (IDEA_SIGNAL.test(pools[i].lines[j])) {
+          return { text: pools[i].lines[j], kind: pools[i].kind };
+        }
       }
     }
-    return pools[0][0] || pools[1][0] || pools[2][0] || "";
+    for (i = 0; i < pools.length; i++) {
+      if (pools[i].lines[0]) return { text: pools[i].lines[0], kind: pools[i].kind };
+    }
+    return { text: "", kind: "" };
   }
 
   function startingIdea(job) {
     var hook = preferredHook(job);
-    if (!hook) return "I can walk through a small retrieval demo and the evals I would use to check it.";
-    var phrase = hook.replace(/\.$/, "");
-    if (/^(build|write|develop|own|integrate|design|create|implement|evaluate|ship|run)\b/i.test(phrase)) {
-      return "I can walk through how I would " + phrase.charAt(0).toLowerCase() + phrase.slice(1) + ".";
+    if (!hook.text) return "I can walk through a small retrieval demo and the evals I would use to check it.";
+    var phrase = hook.text.replace(/\.$/, "");
+    if (hook.kind === "stack") {
+      return "I can walk through a short " + phrase + " example and the evals I would use to check it.";
     }
-    return "I can walk through a short " + phrase + " example and the evals I would use to check it.";
+    return "I can walk through how I would " + phrase.charAt(0).toLowerCase() + phrase.slice(1) + ".";
   }
 
   function researchFor(job, state) {
@@ -2406,7 +2411,7 @@
   function homeworkTopic(homework) {
     var text = shownText(homework);
     if (!text) return "";
-    text = text.replace(/^(?:they|he|she|alex|sam)\s+(?:posted|wrote|shared|mentioned)\s+(?:a\s+)?(?:note|post|thread)?\s*(?:about|on)\s+/i, "");
+    text = text.replace(/^(?:they|he|she)\s+(?:posted|wrote|shared|mentioned)\s+(?:a\s+)?(?:note|post|thread)?\s*(?:about|on)\s+/i, "");
     text = text.replace(/[.?!]+$/, "");
     if (text.length > 80) text = text.slice(0, 79).replace(/\s+\S*$/, "");
     return text;
@@ -2426,9 +2431,9 @@
     var about = profile && shownText(profile.about);
     var ask = "Hi " + greet + ",";
     if (topic) {
-      ask += "\n\nI read your note on " + topic + ". Could I ask one question";
-      if (roleLine) ask += " as I look at " + roleLine;
-      ask += ": what would you want a new teammate to get right first?";
+      ask += "\n\nI've been looking into " + topic + " and would value your take.";
+      if (roleLine) ask += " I'm looking at " + roleLine + ".";
+      ask += " What's the first thing you'd check when working on " + topic + "?";
     } else if (roleLine) {
       ask += "\n\nCould I ask one question about " + roleLine + ": what would you want a new teammate to get right first?";
     } else {

@@ -351,9 +351,9 @@ assert.strictEqual(swipeCss.indexOf("fit-note-full"), -1);
 assert.ok(swipeHtml.indexOf("details-panel") !== -1);
 assert.ok(swipeHtml.indexOf('class="details-scroll"') !== -1);
 assert.ok(swipeHtml.indexOf('id="details-apply"') !== -1);
-assert.ok(swipeHtml.indexOf("styles.css?v=10") !== -1);
-assert.ok(swipeHtml.indexOf("logic.js?v=9") !== -1);
-assert.ok(swipeHtml.indexOf("app.js?v=9") !== -1);
+assert.ok(swipeHtml.indexOf("styles.css?v=11") !== -1);
+assert.ok(swipeHtml.indexOf("logic.js?v=10") !== -1);
+assert.ok(swipeHtml.indexOf("app.js?v=10") !== -1);
 assert.strictEqual(swipeHtml.indexOf("data-dong-theme-toggle"), -1);
 assert.ok(swipeHtml.indexOf("../dong-ui/theme.js") !== -1);
 assert.ok(swipeHtml.indexOf("dong-topbar nav-glass") !== -1);
@@ -1187,6 +1187,22 @@ assert.ok(SJ.startingIdea(noteJob).indexOf("Starting point") === -1);
 assert.ok(SJ.startingIdea(noteJob).indexOf("using only what this card already lists") === -1);
 assert.ok(/^I /.test(SJ.startingIdea(noteJob)));
 assert.ok(SJ.startingIdea(noteJob).toLowerCase().indexOf("eval") !== -1);
+var identifyJob = {
+  id: "identify-1",
+  title: "AI Engineer",
+  company: "Impact Co",
+  responsibilities: ["Identify where GenAI and agentic AI can add business impact"],
+  stack: ["Python"],
+};
+assert.strictEqual(
+  SJ.startingIdea(identifyJob),
+  "I can walk through how I would identify where GenAI and agentic AI can add business impact."
+);
+assert.ok(SJ.startingIdea(identifyJob).indexOf("short Identify") === -1);
+assert.strictEqual(
+  SJ.startingIdea({ id: "stack-1", title: "RAG Engineer", stack: ["RAG"] }),
+  "I can walk through a short RAG example and the evals I would use to check it."
+);
 assert.strictEqual(SJ.researchFor(noteJob, SJ.emptyState()).source, "starting");
 assert.ok(SJ.researchFor(noteJob, SJ.emptyState()).label.indexOf("Starting point") !== -1);
 var feedNoteJob = SJ.clone(noteJob);
@@ -1223,8 +1239,20 @@ assert.ok(drafts.ask.indexOf("Hi Alex,") !== -1);
 assert.ok(drafts.ask.indexOf("Alex Example") === -1);
 assert.ok(drafts.ask.indexOf("five minutes") !== -1 || drafts.ask.indexOf("Five minutes") !== -1);
 assert.ok(drafts.ask.indexOf("Alex wrote about eval harnesses.") === -1);
+assert.ok(drafts.ask.indexOf("I read your note") === -1);
+assert.ok(drafts.ask.indexOf("I've been looking into") !== -1);
+assert.ok(drafts.ask.indexOf("would value your take") !== -1);
+assert.ok(drafts.ask.indexOf("first thing you'd check") !== -1);
 assert.ok(drafts.ask.indexOf("eval harnesses") !== -1);
 assert.ok(drafts.ask.indexOf("RAG Engineer at Fact Co") !== -1);
+var namedHomework = SJ.outreachDrafts(
+  { name: "Alex Example", homework: "Alex wrote about eval harnesses." },
+  noteJob,
+  aboutState.demo,
+  aboutState.profile
+);
+assert.ok(namedHomework.ask.indexOf("I've been looking into Alex wrote about eval harnesses") !== -1);
+assert.ok(namedHomework.ask.indexOf("I read your note") === -1);
 assert.ok(drafts.ask.indexOf("https://example.com/demo") !== -1);
 assert.ok(drafts.intro.indexOf("An AI engineer working on retrieval, evals and agents.") !== -1);
 assert.ok(drafts.intro.indexOf("RAG Engineer at Fact Co") !== -1);

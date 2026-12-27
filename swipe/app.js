@@ -757,7 +757,7 @@
     var fit =
       typeof job.fitScore === "number" && job.fitScore === job.fitScore
         ? String(job.fitScore) + "%"
-        : "—";
+        : "";
     var html =
       '<article class="short-card' +
       (expanded ? " is-open" : "") +
@@ -770,9 +770,9 @@
       "</strong>" +
       (card.company ? '<span class="role-row-meta">' + escapeHtml(card.company) + "</span>" : "") +
       (card.where ? '<span class="role-row-meta">' + escapeHtml(card.where) + "</span>" : "") +
-      '</button><span class="mini-fit">' +
-      escapeHtml(fit) +
-      "</span></div>";
+      "</button>" +
+      (fit ? '<span class="mini-fit">' + escapeHtml(fit) + "</span>" : "") +
+      "</div>";
     if (!expanded) {
       html +=
         '<p class="short-clip">' +
